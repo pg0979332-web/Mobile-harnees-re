@@ -58,3 +58,7 @@ Also fixed: CMake `_PATH_TMP` and install scripts now use `com.taizen`.
 
 ## Verify first on the phone
 `claude --version` in the terminal after the first agent run; if `grun` is missing run `apt install glibc-runner`.
+
+
+# CI build-apk fix
+- `.github/workflows/build-apk.yml`: removed `android-actions/setup-android@v3` (failed with `Failed to find package 'tools'` on GitHub Actions) and configured `ANDROID_HOME` / `cmdline-tools` PATH directly from the runner's preinstalled Android SDK.
