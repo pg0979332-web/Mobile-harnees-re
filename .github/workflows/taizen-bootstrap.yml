@@ -39,8 +39,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=$(gh api repos/termux/termux-packages/releases --paginate \
-                  -q '.[] | select(.tag_name | startswith("bootstrap-")) | .tag_name' | head -1)
+          tag=$(gh api "repos/termux/termux-packages/releases?per_page=30" \
+                  -q '[.[] | select(.tag_name | startswith("bootstrap-"))][0].tag_name')
           echo "bootstrap release: $tag"
           mkdir -p work && cd work
           gh release download "$tag" -R termux/termux-packages -p 'bootstrap-aarch64.zip'
