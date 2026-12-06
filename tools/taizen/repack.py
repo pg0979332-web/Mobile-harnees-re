@@ -105,6 +105,19 @@ def repack_deb(src, dst):
             sp = os.path.join(debian_dir, script)
             if os.path.isfile(sp) and not os.path.islink(sp):
                 os.chmod(sp, 0o755)
+        conffiles_path = os.path.join(debian_dir, "conffiles")
+        if os.path.isfile(conffiles_path):
+            with open(conffiles_path, "r", encoding="utf-8", errors="replace") as f:
+                valid_conffiles = []
+                for raw in f:
+                    p = raw.strip()
+                    if p and os.path.lexists(os.path.join(tree, p.lstrip("/"))):
+                        valid_conffiles.append(p)
+            if valid_conffiles:
+                with open(conffiles_path, "w", encoding="utf-8") as f:
+                    f.write("\n".join(valid_conffiles) + "\n")
+            else:
+                os.remove(conffiles_path)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "-b", tree, dst],
                        check=True, stdout=subprocess.DEVNULL)
         print(f"deb: {os.path.basename(src)}: {n} files patched")
