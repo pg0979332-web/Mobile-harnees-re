@@ -100,6 +100,13 @@ def repack_deb(src, dst):
         n = patch_tree(tree)
         if os.path.exists(os.path.join(tree, "DEBIAN", "md5sums")):
             rewrite_md5sums(tree)
+        debian_dir = os.path.join(tree, "DEBIAN")
+        for script in ("preinst", "postinst", "prerm", "postrm", "config"):
+            sp = os.path.join(debian_dir, script)
+            if os.path.isfile(sp) and not os.path.islink(sp):
+                mode = stat.S_IMODE(os.stat(sp).st_mode)
+                if mode < 0o555 or mode > 0o775:
+                    os.chmod(sp, 0o755)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "-b", tree, dst],
                        check=True, stdout=subprocess.DEVNULL)
         print(f"deb: {os.path.basename(src)}: {n} files patched")
