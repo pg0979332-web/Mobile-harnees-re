@@ -62,3 +62,4 @@ Also fixed: CMake `_PATH_TMP` and install scripts now use `com.taizen`.
 
 # CI build-apk fix
 - `.github/workflows/build-apk.yml`: removed `android-actions/setup-android@v3` (failed with `Failed to find package 'tools'` on GitHub Actions) and configured `ANDROID_HOME` / `cmdline-tools` PATH directly from the runner's preinstalled Android SDK.
+- `.github/workflows/taizen-bootstrap.yml`: made GitHub Pages deploy steps conditional on `configure-pages` succeeding so the `taizen-bootstrap` release still publishes on private repos where Pages is unavailable.
