@@ -1,0 +1,19 @@
+# Taizen terminal — interactive shell setup (copied to ~/.bashrc on install)
+export WS=/storage/emulated/0/mobile-harness-re/workspace
+export EDITOR=${EDITOR:-nano}
+alias ls='ls --color=auto'
+alias ll='ls -lah --color=auto'
+alias ..='cd ..'
+alias gs='git status -sb'
+alias ws='cd "$WS"'
+PS1='\[\e[1;32m\]\w\[\e[0m\] \[\e[1;36m\]❯\[\e[0m\] '
+
+if [ -z "$TAIZEN_BANNER_SHOWN" ]; then
+  export TAIZEN_BANNER_SHOWN=1
+  printf '\e[38;5;49m  _____     _\e[0m\n'
+  printf '\e[38;5;44m |_   _|_ _(_)_______ _ __\e[0m\n'
+  printf '\e[38;5;39m   | |/ _` | |_  / _ \\ '"'"'_ \\\e[0m\n'
+  printf '\e[38;5;75m   | | (_| | |/ /  __/ | | |\e[0m\n'
+  printf '\e[38;5;111m   |_|\\__,_|_/___\\___|_| |_|\e[0m\n'
+  printf '\e[2m  mobile harness · re-advanced\e[0m\n\n'
+fi

@@ -1,0 +1,124 @@
+name: build-apk
+
+# Builds the installable APK on GitHub (no local Android Studio needed).
+# 1) Run "taizen-bootstrap" once (publishes the patched Termux bootstrap release).
+# 2) Run this workflow  ->  APK appears under Actions > Artifacts and Releases > apk-latest.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "tools/**", ".github/workflows/taizen-bootstrap.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK, NDK, CMake
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          set -e
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Native sources (proot + libandroid-shmem submodules are not in the zip)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for sm in proot libandroid-shmem; do
+            rm -rf "third_party/$sm"
+            git clone --quiet "https://github.com/termux/$sm.git" "third_party/$sm"
+            sha=$(gh api "repos/techjarves/Mobile-Harness/contents/third_party/$sm" --jq .sha 2>/dev/null || true)
+            if [ -n "$sha" ]; then
+              git -C "third_party/$sm" checkout --quiet "$sha"
+              echo "$sm pinned to $sha"
+            else
+              echo "::warning::could not read pinned commit for $sm; using default branch"
+            fi
+          done
+
+      - name: Bundle patched Termux bootstrap into the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/src/main/assets
+          if gh release download taizen-bootstrap -p bootstrap-taizen-aarch64.zip -D app/src/main/assets --clobber; then
+            ls -l app/src/main/assets/bootstrap-taizen-aarch64.zip
+          else
+            echo "::warning::Release 'taizen-bootstrap' not found. Run the taizen-bootstrap workflow first; the app will try to download it at runtime instead."
+          fi
+
+      - name: Stable signing key (optional secret DEBUG_KEYSTORE_B64)
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "${KS:-}" ]; then
+            mkdir -p ~/.android
+            echo "$KS" | base64 -d > ~/.android/debug.keystore
+            echo "using stored debug keystore (APK updates install over each other)"
+          else
+            echo "::notice::No DEBUG_KEYSTORE_B64 secret: each build is signed with a fresh key, so uninstall the old app before installing a new APK."
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleOnlineDebug \
+            -PappVersionCode=$((100 + GITHUB_RUN_NUMBER)) -PappVersionName="1.1.${GITHUB_RUN_NUMBER}" \
+            -PtaizenBootstrapUrl="https://github.com/${{ github.repository }}/releases/download/taizen-bootstrap/bootstrap-taizen-aarch64.zip"
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/online/debug/*.apk out/mobile-harness-re.apk
+          (cd out && sha256sum mobile-harness-re.apk > mobile-harness-re.apk.sha256)
+          python3 - <<'PY'
+          import hashlib, json, os
+          apk = "out/mobile-harness-re.apk"
+          data = open(apk, "rb").read()
+          run = os.environ["GITHUB_RUN_NUMBER"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          json.dump({
+              "versionCode": 100 + int(run),
+              "versionName": f"1.1.{run}",
+              "notes": "Automated build from GitHub Actions.",
+              "artifacts": {"online": {
+                  "url": f"https://github.com/{repo}/releases/download/apk-latest/mobile-harness-re.apk",
+                  "sha256": hashlib.sha256(data).hexdigest(),
+                  "sizeBytes": len(data)}},
+          }, open("out/mobile-harness-update.json", "w"), indent=2)
+          PY
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-harness-re-apk
+          path: out/*
+
+      - name: Publish APK release (apk-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view apk-latest >/dev/null 2>&1 || \
+            gh release create apk-latest --title "Mobile Harness RE (latest APK)" --notes "Built by GitHub Actions"
+          gh release upload apk-latest out/mobile-harness-re.apk out/mobile-harness-re.apk.sha256 out/mobile-harness-update.json --clobber

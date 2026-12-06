@@ -1,0 +1,85 @@
+name: taizen-bootstrap
+
+# Builds (1) a com.taizen-patched Termux bootstrap zip and (2) a patched apt mirror
+# (nodejs, git, python ... + dependencies) served from GitHub Pages.
+# Run it from the Actions tab: "Run workflow".
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Space-separated packages to mirror (dependencies are added automatically)"
+        default: "nodejs git python openssh curl wget make clang cmake ripgrep jq zip unzip tar glibc glibc-runner"
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: taizen-bootstrap
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev xz-utils
+
+      - name: Download latest official bootstrap (aarch64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/termux/termux-packages/releases --paginate \
+                  -q '.[] | select(.tag_name | startswith("bootstrap-")) | .tag_name' | head -1)
+          echo "bootstrap release: $tag"
+          mkdir -p work && cd work
+          gh release download "$tag" -R termux/termux-packages -p 'bootstrap-aarch64.zip'
+          ls -l
+
+      - name: Repack bootstrap for com.taizen
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          python3 tools/taizen/repack.py bootstrap work/bootstrap-aarch64.zip work/bootstrap-taizen-aarch64.zip \
+            --sources-line "deb [trusted=yes] https://${owner}.github.io/${repo}/ ./"
+          # sanity: nothing should still point at com.termux
+          mkdir -p chk && cd chk && unzip -q ../work/bootstrap-taizen-aarch64.zip
+          if grep -rIl '/data/data/com\.termux' . ; then echo "WARNING: text files still reference com.termux"; fi
+
+      - name: Build patched apt mirror
+        run: |
+          set -euo pipefail
+          python3 tools/taizen/build_mirror.py site ${{ github.event.inputs.packages }}
+          touch site/.nojekyll
+
+      - name: Publish bootstrap as a GitHub Release (the app downloads it from here)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view taizen-bootstrap >/dev/null 2>&1 || \
+            gh release create taizen-bootstrap --title "Taizen bootstrap" --notes "Termux bootstrap patched for com.taizen"
+          gh release upload taizen-bootstrap work/bootstrap-taizen-aarch64.zip --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-taizen-aarch64
+          path: work/bootstrap-taizen-aarch64.zip
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
