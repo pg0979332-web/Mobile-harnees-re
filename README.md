@@ -18,3 +18,6 @@ See `AGENTS.md` (architecture, rules, status, TODO).
 ## Credits and licenses
 Based on **Mobile Harness** (MIT, "Mobile Harness Contributors") — see `LICENSE`.
 Terminal modules derive from Termux / AndroidIDE and are **GPLv3**; distributing this app means distributing under GPLv3 terms.
+
+## Credits
+See `NOTICE.md` (NUViA Musics, Kyant0/backdrop, Haze, Termux, Mobile Harness).

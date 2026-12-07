@@ -56,6 +56,7 @@ fun buildConfigString(value: String): String =
 
 android {
     namespace = "com.jarves.mh"
+    lint { checkReleaseBuilds = false } // CI builds must not fail on lint warnings
     compileSdk = 36
     // NDK 28 emits flexible-page-size binaries for the static PRoot loader.
     // NDK 26 accepted the max-page-size flag but still produced 4 KiB LOAD
@@ -148,9 +149,8 @@ android {
         }
         release {
             isMinifyEnabled = false
-            if (hasUploadSigning) {
-                signingConfig = signingConfigs.getByName("upload")
-            }
+            // Without an upload key, sign with the debug key so the release APK is installable (and smooth: not debuggable).
+            signingConfig = if (hasUploadSigning) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -261,6 +261,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
+    implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

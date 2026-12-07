@@ -444,6 +444,8 @@ fun SettingsScreen(
                 }
             }
 
+            item { com.jarves.mh.ui.glass.GlassSettingsCard() }
+
             item {
                 SettingsAccordion(
                     title = stringResource(R.string.settings_runtime),

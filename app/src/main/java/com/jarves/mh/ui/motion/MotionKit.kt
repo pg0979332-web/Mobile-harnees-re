@@ -1,6 +1,18 @@
 package com.jarves.mh.ui.motion
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import com.jarves.mh.ui.glass.UiPrefs
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -170,4 +182,27 @@ fun ShimmerBox(modifier: Modifier = Modifier, base: Color, highlight: Color) {
                 )
             },
     )
+}
+
+// ───────── Screen / tab transitions (pattern from NUViA's TabNavigation) ─────────
+
+/**
+ * Direction-aware tab transition: new content fades + slides ~8% + scales from 0.98, old content
+ * fades out faster. With "Reduce animation" it becomes an instant swap.
+ */
+fun <T> pocketTabTransition(indexOf: (T) -> Int): AnimatedContentTransitionScope<T>.() -> ContentTransform = {
+    if (UiPrefs.reduceAnimation.value) {
+        ContentTransform(EnterTransition.None, ExitTransition.None)
+    } else {
+        val dir = if (indexOf(targetState) >= indexOf(initialState)) 1 else -1
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { (it * 0.08f * dir).toInt() } +
+                scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.98f),
+            initialContentExit = fadeOut(tween(140)) +
+                slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { (-it * 0.05f * dir).toInt() } +
+                scaleOut(tween(200), targetScale = 0.985f),
+            sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
+        )
+    }
 }

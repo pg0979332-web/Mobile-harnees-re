@@ -93,6 +93,11 @@ class TaizenViewClient(
     var textPx: Int = initialTextPx
         private set
 
+    fun applyTextSize(px: Int) {
+        textPx = px.coerceIn(minTextPx, maxTextPx)
+        viewProvider()?.setTextSize(textPx)
+    }
+
     override fun onScale(scale: Float): Float {
         if (scale < 0.9f || scale > 1.1f) {
             val step = if (scale > 1f) 2 else -2

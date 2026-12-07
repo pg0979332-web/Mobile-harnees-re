@@ -66,3 +66,9 @@ Also fixed: CMake `_PATH_TMP` and install scripts now use `com.taizen`.
 - `.github/workflows/taizen-bootstrap.yml`: fixed SIGPIPE (exit 141) in `Download latest official bootstrap` by querying `releases?per_page=30` with jq index `[0]` instead of `--paginate | head -1` under `pipefail`.
 - `tools/taizen/repack.py`: normalized `DEBIAN/` maintainer script permissions (`0755` when outside `0555..0775`) so `dpkg-deb` on Ubuntu 26.04 accepts Termux packages like `coreutils`.
 - `tools/taizen/repack.py`: filtered `DEBIAN/conffiles` to drop missing/malformed entries (e.g. `glibc` `gai.conf,`) rejected by `dpkg-deb` on Ubuntu 26.04.
+
+
+# Classic Terminal + Android Code Studio UI
+- Synced `mobile-harness-re-classic-terminal.zip` (liquid-glass bar, terminal tabs, updated `AGENTS.md`/`NOTICE.md`/`README.md`, `SettingsScreenModern.kt`, `MotionKit.kt`).
+- `ui/theme/Theme.kt`: switched dark & light Material 3 schemes to Android Code Studio BlueWave palette (`#1B1B1F` surface, `#B1C5FF` primary, `#304578` primaryContainer, `#FEFBFF` / `#485D92` light).
+- `ui/PocketDevApp.kt`: redesigned `ProjectsScreen` with Android Code Studio's `CenterAlignedTopAppBar`, centered hero header, stacked `56.dp` `StudioActionRow` cards, `12.dp` `ProjectCard` surfaces, and IDE toolbar divider in `ProjectWorkspace`.

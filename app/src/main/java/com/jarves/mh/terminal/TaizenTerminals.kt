@@ -17,7 +17,7 @@ object TaizenTerminals {
 
     @Synchronized
     fun getOrCreate(context: Context, key: String, cwd: File, client: TerminalSessionClient): TerminalSession {
-        sessions[key]?.takeIf { it.isRunning }?.let {
+        sessions[key]?.takeIf { it.isRunning || it.emulator == null }?.let {
             it.updateTerminalSessionClient(client)
             return it
         }
@@ -34,6 +34,10 @@ object TaizenTerminals {
         sessions[key] = session
         return session
     }
+
+    /** True once the shell of session [key] has started and then exited. */
+    @Synchronized
+    fun isFinished(key: String): Boolean = sessions[key]?.let { it.emulator != null && !it.isRunning } ?: false
 
     /** Types [command] (+ Enter) into session [key]; returns false when it is not running yet. */
     @Synchronized

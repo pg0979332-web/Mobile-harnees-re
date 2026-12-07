@@ -27,6 +27,7 @@ It is a **fork of Mobile Harness (MIT)** that is being re-built to:
 | `terminal-emulator/`, `terminal-view/` | Termux PTY emulator (NDK `libtermux.so`) + `TerminalView` |
 | `app/.../terminal/` | `TaizenPrefix` (paths/env), `TaizenBootstrap` (installs patched bootstrap into `filesDir/usr`), `TaizenTerminals` (live sessions, `exec(key, cmd)`), `TaizenTerminalClients` |
 | `app/.../ui/TaizenTerminalScreen.kt` | terminal UI (animated installer, extra-keys row). Used by the project Terminal tab and the quick-terminal sheet |
+| `app/.../ui/glass/` | liquid-glass UI: `GlassScaffold`, `GlassBottomBar`, `pocketGlass`, `UiPrefs`, vendored `backdrop` lib (credits in `NOTICE.md`) |
 | `app/.../ui/motion/MotionKit.kt` | reusable motion: `pressScale`, `PulseDot`, `TypewriterText`, `StaggeredEnter`, `GlowProgressBar`, `ShimmerBox` |
 | `app/.../runtime/WorkspacePaths.kt` | single source of truth for workspace dirs (shared storage, falls back to internal) |
 | `app/.../runtime/TaizenRuntime.kt` | guest-path → host-path layer so old "guest" code (`/root`, `/usr/local/bin`, `/workspace/<slug>`) works natively |
@@ -57,7 +58,7 @@ If a workflow fails, ask the owner to paste the failed step's log, fix the cause
 
 ## TODO (priority order)
 1. **Fix whatever the first CI build / phone test breaks** (compile errors, bootstrap/apt path issues).
-2. **Agent commands visible in the terminal:** mirror agent shell commands into `TaizenTerminals.exec(key, cmd)` so the user sees them live.
+2. **Agent commands visible in the terminal** (sessions are keyed `"<base>#<n>"`, use `TaizenTerminalTabs.primaryKey(base)`): mirror agent shell commands into `TaizenTerminals.exec(key, cmd)` so the user sees them live.
 3. **AI provider speed:** messages feel slow to start. Add timing logs first (cold start of runtime, `ProviderApiClient` 12 s connect / 20 s read timeouts, no streaming), then keep the runtime warm, stream responses, show "sent" immediately.
 4. **GitHub full access:** `GitHubClient.kt` has device-flow login. Widen scopes (repo, workflow, read:org), store the token in `ApiKeyVault`, expose it to git (`GIT_ASKPASS`/credential helper), agents (`GH_TOKEN`) and MCP.
 5. **Cloud build for user projects (NDK/C/Flutter/Android):** generate a GitHub Actions workflow into the user's project, push, poll the run through the GitHub API, download the APK artifact, install via `AndroidAppInstaller.kt`.

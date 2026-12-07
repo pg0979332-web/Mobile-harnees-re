@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         CrashGuard.install(this)
         if (savedInstanceState == null) CrashGuard.onLaunch(this)
         super.onCreate(savedInstanceState)
+        com.jarves.mh.ui.glass.UiPrefs.init(this)
         enableEdgeToEdge()
         if (CrashGuard.shouldShowRecovery(this)) {
             inRecovery = true
