@@ -72,3 +72,4 @@ Also fixed: CMake `_PATH_TMP` and install scripts now use `com.taizen`.
 - Synced `mobile-harness-re-classic-terminal.zip` (liquid-glass bar, terminal tabs, updated `AGENTS.md`/`NOTICE.md`/`README.md`, `SettingsScreenModern.kt`, `MotionKit.kt`).
 - `ui/theme/Theme.kt`: switched dark & light Material 3 schemes to Android Code Studio BlueWave palette (`#1B1B1F` surface, `#B1C5FF` primary, `#304578` primaryContainer, `#FEFBFF` / `#485D92` light).
 - `ui/PocketDevApp.kt`: redesigned `ProjectsScreen` with Android Code Studio's `CenterAlignedTopAppBar`, centered hero header, stacked `56.dp` `StudioActionRow` cards, `12.dp` `ProjectCard` surfaces, and IDE toolbar divider in `ProjectWorkspace`.
+- `.github/workflows/build-apk.yml`: added `apksigner` signing step using GitHub Actions Secrets (`SIGNING_KEYSTORE_B64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`).

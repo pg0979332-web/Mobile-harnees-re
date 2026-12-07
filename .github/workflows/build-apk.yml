@@ -94,9 +94,25 @@ jobs:
             -PtaizenBootstrapUrl="https://github.com/${{ github.repository }}/releases/download/taizen-bootstrap/bootstrap-taizen-aarch64.zip"
 
       - name: Collect APK
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           mkdir -p out
           cp app/build/outputs/apk/online/debug/*.apk out/mobile-harness-re.apk
+          if [ -n "${KS_B64:-}" ]; then
+            echo "$KS_B64" | base64 -d > /tmp/release-signing.jks
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+              --ks /tmp/release-signing.jks \
+              --ks-pass env:KS_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASS \
+              out/mobile-harness-re.apk
+            rm -f /tmp/release-signing.jks
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs out/mobile-harness-re.apk
+          fi
           (cd out && sha256sum mobile-harness-re.apk > mobile-harness-re.apk.sha256)
           python3 - <<'PY'
           import hashlib, json, os
