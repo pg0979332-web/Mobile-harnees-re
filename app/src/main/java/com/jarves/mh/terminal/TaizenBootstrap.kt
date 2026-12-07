@@ -22,6 +22,10 @@ object TaizenBootstrap {
     const val ASSET_NAME = "bootstrap-taizen-aarch64.zip"
 
     /** Runs blocking IO: call from Dispatchers.IO. [onProgress] gets (0..1, message). */
+    fun install(context: Context, onProgress: (Float, String) -> Unit) {
+        install(context = context, onProgress = onProgress, onTransfer = null)
+    }
+
     fun install(
         context: Context,
         onProgress: (Float, String) -> Unit,

@@ -1758,7 +1758,7 @@ class RuntimeInstaller(private val context: Context) {
                 TaizenBootstrap.install(
                     context = context,
                     onProgress = { frac, msg ->
-                        val now = SystemClock.elapsedRealtime()
+                        val now = android.os.SystemClock.elapsedRealtime()
                         if (frac >= 1f || now - lastEmitAt >= 200L) {
                             lastEmitAt = now
                             val transfer = latestBytes
