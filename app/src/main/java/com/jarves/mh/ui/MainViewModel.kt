@@ -59,7 +59,10 @@ import com.jarves.mh.runtime.AntigravityAuthController
 import com.jarves.mh.runtime.AntigravityAuthState
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AntigravityRuntimeBridge
+import com.jarves.mh.runtime.DeviceAccessManager
+import com.jarves.mh.runtime.DeviceAccessSnapshot
 import com.jarves.mh.runtime.NativeSpawnProcess
+import rikka.shizuku.Shizuku
 import com.jarves.mh.runtime.WorkspaceGit
 import com.jarves.mh.runtime.WorkspaceGitDiff
 import com.jarves.mh.runtime.WorkspaceGitStatus
@@ -422,6 +425,9 @@ data class AppUiState(
     val appUpdateError: String? = null,
     val showWhatsNew: Boolean = false,
     val backupFeatureSeen: Boolean = true,
+    val deviceAccess: DeviceAccessSnapshot = DeviceAccessSnapshot(),
+    val deviceAccessProbing: Boolean = false,
+    val allowPrivilegedTools: Boolean = true,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -535,6 +541,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Only people updating from an earlier version get the dialog; a new install has nothing "new".
             showWhatsNew = preferences.onboardingComplete && preferences.whatsNewSeenVersionCode < BuildConfig.VERSION_CODE,
             backupFeatureSeen = preferences.backupFeatureSeen,
+            allowPrivilegedTools = preferences.allowPrivilegedTools,
         ),
     ).also {
         if (!preferences.onboardingComplete) preferences.whatsNewSeenVersionCode = BuildConfig.VERSION_CODE
@@ -2184,10 +2191,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         antigravityRuntime.configureProjectRoot(projectId, rootPath)
     }
 
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
+        if (requestCode == DeviceAccessManager.SHIZUKU_PERMISSION_REQUEST_CODE) {
+            refreshDeviceAccess()
+        }
+    }
+
     init {
         viewModelScope.launch { RuntimeSetupController.snapshot.collect(::onSetupSnapshot) }
         viewModelScope.launch { claudeRuntime.events.collect(::onRuntimeEvent) }
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
+        refreshDeviceAccess()
         viewModelScope.launch { bootstrap() }
+    }
+
+    fun refreshDeviceAccess() {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) {
+                DeviceAccessManager.snapshotQuick(getApplication())
+            }
+            _state.update { current ->
+                current.copy(
+                    deviceAccess = snap.copy(
+                        rootGranted = current.deviceAccess.rootGranted,
+                        lastProbeOutput = current.deviceAccess.lastProbeOutput,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun probeDeviceAccess() {
+        if (_state.value.deviceAccessProbing) return
+        _state.update { it.copy(deviceAccessProbing = true) }
+        viewModelScope.launch {
+            val probed = DeviceAccessManager.probeAll(getApplication(), testRoot = true)
+            _state.update { it.copy(deviceAccess = probed, deviceAccessProbing = false) }
+        }
+    }
+
+    fun requestShizukuPermission() {
+        val launched = DeviceAccessManager.requestShizukuPermission()
+        if (!launched) {
+            refreshDeviceAccess()
+            _state.update { it.copy(toastMessage = "Start Shizuku service first, then tap Grant.") }
+        }
+    }
+
+    fun openShizukuApp() {
+        if (!DeviceAccessManager.openShizukuApp(getApplication())) {
+            _state.update { it.copy(toastMessage = "Shizuku app is not installed on this device.") }
+        }
+    }
+
+    fun setAllowPrivilegedTools(enabled: Boolean) {
+        preferences.allowPrivilegedTools = enabled
+        _state.update { it.copy(allowPrivilegedTools = enabled) }
     }
 
     private suspend fun bootstrap() {
@@ -2216,6 +2275,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     installer.cleanupLegacyWorkspaceScaffolding()
                     runCatching { com.jarves.mh.backup.BackupManager.applyPendingHome(getApplication<Application>().filesDir) }
                 }
+            }
+        }
+        val hasExistingProjectsOrKeys = preferences.loadProjects().isNotEmpty() ||
+            ProviderKind.entries.any { vault.list(it.name).isNotEmpty() }
+        if (installed || hasExistingProjectsOrKeys) {
+            if (!preferences.initialLanguageSelected) preferences.initialLanguageSelected = true
+            if (installed && !preferences.runtimeSetupComplete) preferences.runtimeSetupComplete = true
+            if (installed && hasExistingProjectsOrKeys && !preferences.onboardingComplete) preferences.onboardingComplete = true
+            if (installed && hasExistingProjectsOrKeys && !preferences.backgroundSetupComplete) preferences.backgroundSetupComplete = true
+            _state.update {
+                it.copy(
+                    initialLanguageSelected = preferences.initialLanguageSelected,
+                    backgroundSetupComplete = preferences.backgroundSetupComplete,
+                    onboardingComplete = preferences.onboardingComplete,
+                )
             }
         }
         _state.update { current ->
@@ -2455,7 +2529,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prefix = "\$ ${progress.message}"
         val bytes = progress.totalBytes?.let { total ->
             val downloaded = progress.downloadedBytes ?: 0L
-            " — %.1f / %.1f MB".format(downloaded / 1_048_576.0, total / 1_048_576.0)
+            " — ${RuntimeInstaller.formatByteSize(downloaded)} / ${RuntimeInstaller.formatByteSize(total)}"
         }.orEmpty()
         val nextLine = prefix + bytes
         val updated = if (existing.lastOrNull()?.startsWith(prefix) == true) {
@@ -5398,10 +5472,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val process = if (runningIndex >= 0) {
                         current.liveProcess.toMutableList().also { items ->
                             val runningItem = items[runningIndex]
+                            val cmd = runningItem.detail.trim()
+                            val resp = summary.trim()
+                            val combinedDetail = when {
+                                cmd.isEmpty() -> resp
+                                resp.isEmpty() || resp == cmd -> cmd
+                                cmd.contains("\nResponse:\n") -> cmd
+                                else -> "$cmd\nResponse:\n$resp"
+                            }
                             items[runningIndex] = ActivityItem(
                                 "${event.toolName} completed",
-                                runningItem.detail.ifBlank { summary },
-                                isCommand = event.toolName == "Bash",
+                                combinedDetail,
+                                isCommand = event.toolName == "Bash" || runningItem.isCommand,
                             ).let(::boundedActivityItem)
                         }
                     } else {
@@ -5654,6 +5736,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         stopAndroidLogcat()
         super.onCleared()
     }
@@ -5726,8 +5809,8 @@ internal fun gitCommitAndPushScript(message: String, ghPath: String): String {
           "${'$'}gh" auth setup-git >/dev/null 2>&1 || true
           login=${'$'}("${'$'}gh" api user --jq .login 2>/dev/null || true)
         fi
-        git config user.name >/dev/null 2>&1 || git config user.name "${'$'}{login:-Mobile Harness}"
-        git config user.email >/dev/null 2>&1 || git config user.email "${'$'}{login:-mobile-harness}@users.noreply.github.com"
+        git config user.name >/dev/null 2>&1 || git config user.name "${'$'}{login:-Android IDE}"
+        git config user.email >/dev/null 2>&1 || git config user.email "${'$'}{login:-android-ide}@users.noreply.github.com"
         git add -A || exit 1
         if git diff --cached --quiet; then
           echo "Nothing new to commit."

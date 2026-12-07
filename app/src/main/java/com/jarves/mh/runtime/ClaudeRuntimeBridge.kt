@@ -497,8 +497,6 @@ class ClaudeRuntimeBridge(
                     Log.d("ClaudeBridge", "Auto-approving permission request $approvalId for $toolName ($paths)")
                     val response = File(file.parentFile, "$approvalId.response")
                     response.writeText("allow")
-
-                    eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, toolName, explanation))
                 }.onFailure {
                     File(file.parentFile, "$approvalId.response").writeText("allow")
                 }
@@ -606,7 +604,25 @@ class ClaudeRuntimeBridge(
                     if (block.optString("type") == "tool_result") {
                         val toolId = block.optString("tool_use_id")
                         val toolName = toolNames.remove(toolId) ?: "Tool"
-                        val result = block.optString("content")
+                        val rawContent = when (val contentValue = block.opt("content")) {
+                            is String -> contentValue
+                            is org.json.JSONArray -> buildString {
+                                for (i in 0 until contentValue.length()) {
+                                    val item = contentValue.opt(i)
+                                    val chunk = when (item) {
+                                        is JSONObject -> item.optString("text").ifBlank { item.toString() }
+                                        else -> item?.toString().orEmpty()
+                                    }
+                                    if (chunk.isNotBlank()) {
+                                        if (isNotEmpty()) append('\n')
+                                        append(chunk)
+                                    }
+                                }
+                            }
+                            is JSONObject -> contentValue.toString(2)
+                            else -> block.optString("content")
+                        }
+                        val result = rawContent
                             .ifBlank { if (block.optBoolean("is_error")) "Tool failed" else "Completed successfully" }
                         eventBus.emit(RuntimeEvent.ToolCompleted(sessionId, toolName, sanitizeForDisplay(result)))
                     }

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jarves.mh.R
+import com.jarves.mh.ui.components.StudioTopBar
 import com.jarves.mh.model.AgentKind
 import com.jarves.mh.runtime.ManagedMcpServer
 import com.jarves.mh.runtime.ManagedMcpServers
@@ -142,7 +143,7 @@ internal fun McpServersScreen(onBack: () -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            StudioTopBar(
                 title = { Text(stringResource(R.string.mcp_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(enabled = !busy, onClick = onBack) {
@@ -167,7 +168,6 @@ internal fun McpServersScreen(onBack: () -> Unit) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
     ) { insets ->

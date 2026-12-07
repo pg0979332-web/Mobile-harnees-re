@@ -1228,6 +1228,17 @@ class RuntimeInstaller(private val context: Context) {
      * installed every tool keep all stacks without re-downloading anything.
      */
     fun migrateLegacyToolMarkers() {
+        if (taizen) {
+            val usr = TaizenPrefix.usrDir(context)
+            if (TaizenPrefix.isInstalled(context)) {
+                TaizenRuntime.ensureLayout(context)
+                if (File(usr, "bin/node").exists() && File(usr, "bin/git").exists() && taizenCoreMarker.readTextOrNull() != TAIZEN_CORE_VERSION) {
+                    taizenCoreMarker.parentFile?.mkdirs()
+                    taizenCoreMarker.writeText(TAIZEN_CORE_VERSION)
+                }
+            }
+            return
+        }
         if (!File(rootfs, "usr/bin/bash").isFile) return
         if (languageToolsMarker.readTextOrNull() != LANGUAGE_TOOLS_VERSION) return
         if (coreToolsMarker.readTextOrNull() != CORE_TOOLS_VERSION) coreToolsMarker.writeText(CORE_TOOLS_VERSION)
@@ -1594,12 +1605,18 @@ class RuntimeInstaller(private val context: Context) {
     suspend fun initializeExisting(onProgress: suspend (RuntimeInstallProgress) -> Unit): InstalledRuntime {
         val installed = installedRuntime()
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_checking_files), 0.15f))
+        if (taizen) {
+            TaizenRuntime.ensureLayout(context)
+            writeTaizenSupportFiles()
+        }
         writeResolver()
         ensureSettingsAndHooks()
         File(context.filesDir, "runtime-bridge").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_preparing_bridge), 0.42f))
-        check(File(rootfs, "usr/local/bin/node").canExecute()) { "Core runtime is missing Node.js" }
-        check(File(rootfs, "usr/bin/git").canExecute()) { "Core runtime is missing Git" }
+        val nodeBin = if (taizen) File(TaizenPrefix.usrDir(context), "bin/node") else File(rootfs, "usr/local/bin/node")
+        val gitBin = if (taizen) File(TaizenPrefix.usrDir(context), "bin/git") else File(rootfs, "usr/bin/git")
+        check(nodeBin.canExecute() || File(rootfs, "usr/local/bin/node").canExecute()) { "Core runtime is missing Node.js" }
+        check(gitBin.canExecute() || File(rootfs, "usr/bin/git").canExecute()) { "Core runtime is missing Git" }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_runtime_ready), 1f))
         return installed
     }
@@ -1735,8 +1752,31 @@ class RuntimeInstaller(private val context: Context) {
         if (taizenCoreReady()) return
         if (!TaizenPrefix.isInstalled(context)) {
             onProgress(RuntimeInstallProgress("Installing terminal base", 0.02f, indeterminate = true))
+            var lastEmitAt = 0L
+            var latestBytes: Pair<Long, Long>? = null
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                TaizenBootstrap.install(context) { _, _ -> }
+                TaizenBootstrap.install(
+                    context = context,
+                    onProgress = { frac, msg ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (frac >= 1f || now - lastEmitAt >= 200L) {
+                            lastEmitAt = now
+                            val transfer = latestBytes
+                            kotlinx.coroutines.runBlocking {
+                                onProgress(
+                                    RuntimeInstallProgress(
+                                        message = msg,
+                                        fraction = 0.02f + frac * 0.08f,
+                                        downloadedBytes = transfer?.first,
+                                        totalBytes = transfer?.second,
+                                        event = if (transfer != null) RuntimeInstallEvent.DOWNLOAD else RuntimeInstallEvent.STAGE,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    onTransfer = { done, total -> latestBytes = done to total },
+                )
             }
         }
         TaizenRuntime.ensureLayout(context)
@@ -1824,6 +1864,12 @@ class RuntimeInstaller(private val context: Context) {
         if (prepareAgentWorkspace) runCatching { ensureWorkspaceTrust(workspace.absolutePath) }
         for ((source, target) in extraBinds) TaizenRuntime.bind(context, source, target)
         val env = TaizenRuntime.baseEnvironment()
+        if (com.jarves.mh.data.AppPreferences(context).allowPrivilegedTools) {
+            val access = DeviceAccessManager.snapshotQuick(context)
+            env["MH_PRIVILEGED_TOOLS"] = "1"
+            access.rootBinaryPath?.let { env["MH_SU_BIN"] = it }
+            if (access.shizukuPermissionGranted) env["MH_SHIZUKU_READY"] = "1"
+        }
         environment.forEach { (key, value) ->
             env[key] = TaizenRuntime.mapText(context, value, guestWorkspacePath, workspace)
         }
@@ -2223,5 +2269,29 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
         private const val MAX_COLLECTED_OUTPUT = 24_000
         private const val MAX_PROCESS_OUTPUT_BYTES = 256 * 1024
         private val ANSI_ESCAPE = Regex("\\u001B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\u0007]*(?:\\u0007|\\u001B\\\\))")
+
+        fun formatByteSize(bytes: Long): String {
+            val safe = bytes.coerceAtLeast(0L)
+            return when {
+                safe >= 1_073_741_824L -> "%.2f GB".format(safe / 1_073_741_824.0)
+                safe >= 1_048_576L -> "%.1f MB".format(safe / 1_048_576.0)
+                safe >= 1_024L -> "%.1f KB".format(safe / 1_024.0)
+                else -> "$safe B"
+            }
+        }
+
+        fun coreBundleBytes(): Long = CORE_BUNDLE.compressedBytes
+
+        fun agentBundleBytes(agent: com.jarves.mh.model.AgentKind): Long = when (agent) {
+            com.jarves.mh.model.AgentKind.CLAUDE_CODE -> CLAUDE_BUNDLE.compressedBytes
+            com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> DSH_BUNDLE.compressedBytes
+            com.jarves.mh.model.AgentKind.ANTIGRAVITY -> 42_000_000L
+        }
+
+        fun stackBundleBytes(stack: DevStack): Long? = when (stack) {
+            DevStack.PYTHON -> PYTHON_BUNDLE.compressedBytes
+            DevStack.ANDROID -> ANDROID_BUNDLE.compressedBytes
+            else -> null
+        }
     }
 }

@@ -22,12 +22,16 @@ object TaizenBootstrap {
     const val ASSET_NAME = "bootstrap-taizen-aarch64.zip"
 
     /** Runs blocking IO: call from Dispatchers.IO. [onProgress] gets (0..1, message). */
-    fun install(context: Context, onProgress: (Float, String) -> Unit) {
+    fun install(
+        context: Context,
+        onProgress: (Float, String) -> Unit,
+        onTransfer: ((Long, Long) -> Unit)? = null,
+    ) {
         val usr = TaizenPrefix.usrDir(context)
         val staging = File(context.filesDir, "usr-staging")
         val zip = File(context.cacheDir, ASSET_NAME)
         try {
-            obtainZip(context, zip, onProgress)
+            obtainZip(context, zip, onProgress, onTransfer)
             staging.deleteRecursively()
             staging.mkdirs()
             extract(zip, staging, onProgress)
@@ -45,7 +49,12 @@ object TaizenBootstrap {
         }
     }
 
-    private fun obtainZip(context: Context, out: File, onProgress: (Float, String) -> Unit) {
+    private fun obtainZip(
+        context: Context,
+        out: File,
+        onProgress: (Float, String) -> Unit,
+        onTransfer: ((Long, Long) -> Unit)? = null,
+    ) {
         val assetStream = runCatching { context.assets.open(ASSET_NAME) }.getOrNull()
         if (assetStream != null) {
             onProgress(0.02f, "Copying bundled bootstrap")
@@ -53,7 +62,7 @@ object TaizenBootstrap {
             return
         }
         val url = BuildConfig.TAIZEN_BOOTSTRAP_URL
-                onProgress(0.02f, "Downloading bootstrap")
+        onProgress(0.02f, "Downloading bootstrap")
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
@@ -61,7 +70,7 @@ object TaizenBootstrap {
         }
         try {
             check(conn.responseCode in 200..299) { "Bootstrap download failed: HTTP ${conn.responseCode}" }
-            val total = conn.contentLengthLong.coerceAtLeast(1L)
+            val total = conn.contentLengthLong
             var done = 0L
             conn.inputStream.use { input ->
                 FileOutputStream(out).use { output ->
@@ -71,7 +80,12 @@ object TaizenBootstrap {
                         if (n < 0) break
                         output.write(buf, 0, n)
                         done += n
-                        onProgress(0.02f + 0.38f * (done.toFloat() / total), "Downloading bootstrap")
+                        if (total > 0L) {
+                            onTransfer?.invoke(done, total)
+                            onProgress(0.02f + 0.38f * (done.toFloat() / total), "Downloading bootstrap")
+                        } else {
+                            onProgress(0.18f, "Downloading bootstrap")
+                        }
                     }
                 }
             }
@@ -136,6 +150,7 @@ object TaizenBootstrap {
 
     private fun writeShellRc(context: Context) {
         val rc = File(TaizenPrefix.homeDir(context), ".bashrc")
+        if (rc.isFile && rc.length() > 0L) return
         runCatching {
             context.assets.open("taizen/bashrc").use { input -> FileOutputStream(rc).use { input.copyTo(it) } }
         }

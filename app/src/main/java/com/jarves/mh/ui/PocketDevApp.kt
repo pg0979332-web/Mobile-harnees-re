@@ -32,11 +32,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,6 +122,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Memory
@@ -129,6 +132,7 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.PlayArrow
@@ -198,11 +202,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -246,6 +252,7 @@ import com.jarves.mh.model.ToolRequest
 import com.jarves.mh.model.WorkspaceEntry
 import com.jarves.mh.model.projectSlug
 import com.jarves.mh.runtime.RuntimeExecutionService
+import com.jarves.mh.runtime.RuntimeInstaller
 import com.jarves.mh.runtime.RuntimeSetupService
 import com.jarves.mh.runtime.supportsArm64Runtime
 import com.jarves.mh.runtime.AntigravityAuthStatus
@@ -269,6 +276,20 @@ import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.GitHubRepository
+import androidx.compose.ui.graphics.Brush
+import com.jarves.mh.ui.components.ClaudeCoral
+import com.jarves.mh.ui.components.ClaudeStarburst
+import com.jarves.mh.ui.components.ClaudeTimelineDisclosure
+import com.jarves.mh.ui.components.StudioActionRow
+import com.jarves.mh.ui.components.StudioBentoTile
+import com.jarves.mh.ui.components.StudioCard
+import com.jarves.mh.ui.components.StudioGradientHero
+import com.jarves.mh.ui.components.StudioSectionHeader
+import com.jarves.mh.ui.components.StudioStatusBadge
+import com.jarves.mh.ui.components.StudioTopBar
+import com.jarves.mh.ui.motion.PulseDot
+import com.jarves.mh.ui.motion.StaggeredEnter
+import com.jarves.mh.ui.motion.pressScale
 import com.jarves.mh.ui.theme.PocketBlue
 import com.jarves.mh.ui.theme.PocketGreen
 import com.jarves.mh.ui.theme.PocketOrange
@@ -639,7 +660,7 @@ private fun InitialLanguageSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("Android IDE", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -931,7 +952,7 @@ private fun BackgroundTaskSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("Android IDE", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -1207,7 +1228,7 @@ private fun RuntimeSetupPromptScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("Android IDE", fontWeight = FontWeight.Bold)
                     }
                 },
                 navigationIcon = {
@@ -1575,13 +1596,6 @@ private fun RuntimeSetupPromptScreen(
     }
 }
 
-private const val CORE_RUNTIME_DOWNLOAD_MB = 69
-private const val CLAUDE_RUNTIME_DOWNLOAD_MB = 72
-private const val DSH_RUNTIME_DOWNLOAD_MB = 27
-private const val AGY_RUNTIME_DOWNLOAD_MB = 40
-private const val PYTHON_RUNTIME_DOWNLOAD_MB = 55
-private const val ANDROID_RUNTIME_DOWNLOAD_MB = 570
-
 @Composable
 private fun setupTimeEstimate(selected: Set<DevStack>): String {
     var minimumMinutes = 3
@@ -1609,30 +1623,26 @@ private fun setupTimeEstimate(selected: Set<DevStack>): String {
 private fun stackDownloadLabel(stack: DevStack): String = when {
     stack == DevStack.WEB -> " · " + stringResource(R.string.ws_stack_included)
     BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack in setOf(DevStack.PYTHON, DevStack.ANDROID) -> " · " + stringResource(R.string.ws_stack_included)
-    !BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack == DevStack.PYTHON -> " · 55 MB"
-    !BuildConfig.OFFLINE_RUNTIME_BUNDLES && stack == DevStack.ANDROID -> " · 570 MB"
+    !BuildConfig.OFFLINE_RUNTIME_BUNDLES -> RuntimeInstaller.stackBundleBytes(stack)
+        ?.let { " · ${RuntimeInstaller.formatByteSize(it)}" }
+        .orEmpty()
     else -> ""
 }
 
 @Composable
 private fun toolchainDownloadSummary(selected: Set<DevStack>, agent: AgentKind): String {
     if (BuildConfig.OFFLINE_RUNTIME_BUNDLES) return stringResource(R.string.ws_bundles_included_offline)
-    val total = CORE_RUNTIME_DOWNLOAD_MB +
-        when (agent) {
-            AgentKind.CLAUDE_CODE -> CLAUDE_RUNTIME_DOWNLOAD_MB
-            AgentKind.DEEPSEEK_HARNESS -> DSH_RUNTIME_DOWNLOAD_MB
-            AgentKind.ANTIGRAVITY -> AGY_RUNTIME_DOWNLOAD_MB
-        } +
-        (if (DevStack.PYTHON in selected) PYTHON_RUNTIME_DOWNLOAD_MB else 0) +
-        (if (DevStack.ANDROID in selected) ANDROID_RUNTIME_DOWNLOAD_MB else 0)
+    val totalBytes = RuntimeInstaller.coreBundleBytes() +
+        RuntimeInstaller.agentBundleBytes(agent) +
+        selected.sumOf { stack -> RuntimeInstaller.stackBundleBytes(stack) ?: 0L }
     val laterPackages = selected.intersect(setOf(DevStack.CPP, DevStack.PHP))
-    val downloadText = stringResource(R.string.ws_download_total_mb, total)
+    val downloadText = stringResource(R.string.ws_download_total_size, RuntimeInstaller.formatByteSize(totalBytes))
     val laterText = stringResource(R.string.ws_download_c_php_later)
     val wifiText = stringResource(R.string.ws_download_wifi_recommended)
     return buildString {
         append(downloadText)
         if (laterPackages.isNotEmpty()) append(" · ").append(laterText)
-        if (total >= 500) append(" · ").append(wifiText)
+        if (totalBytes >= 500_000_000L) append(" · ").append(wifiText)
     }
 }
 
@@ -1746,13 +1756,13 @@ private fun AgentChoiceRow(
                 if (agent == AgentKind.DEEPSEEK_HARNESS) {
                     Spacer(Modifier.width(7.dp))
                     Surface(
-                        color = PocketOrange.copy(alpha = 0.14f),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             recommendedLabel,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            color = PocketOrange,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1983,7 +1993,7 @@ private fun RuntimeInstallationScreen(
                     stringResource(R.string.bg_step_indicator, 1, 3),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PocketOrange,
+                    color = MaterialTheme.colorScheme.primary,
                     letterSpacing = 1.1.sp,
                 )
                 Spacer(Modifier.weight(1f))
@@ -2426,7 +2436,7 @@ private fun StartupErrorScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
+                        Text("Android IDE", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -2500,7 +2510,7 @@ private fun StartupErrorScreen(
     }
 }
 
-private fun formatMegabytes(bytes: Long): String = "%.1f MB".format(bytes / 1_048_576.0)
+private fun formatMegabytes(bytes: Long): String = RuntimeInstaller.formatByteSize(bytes)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2545,10 +2555,11 @@ private fun RootScreenHost(
             if (screen == RootScreen.PROJECTS && !keyboardVisible && !showQuickTerminal) {
                 ExtendedFloatingActionButton(
                     onClick = { showQuickTerminal = true },
+                    shape = RoundedCornerShape(16.dp),
                     icon = { Icon(Icons.Default.Terminal, contentDescription = null) },
                     text = { Text(stringResource(R.string.projects_terminal), fontWeight = FontWeight.SemiBold) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         },
@@ -2612,6 +2623,11 @@ private fun RootScreenHost(
                     onOpenMcpServers = onOpenMcpServers,
                     showBackupDot = !state.backupFeatureSeen,
                     onBackupOpened = viewModel::markBackupFeatureSeen,
+                    onRefreshDeviceAccess = viewModel::refreshDeviceAccess,
+                    onProbeDeviceAccess = viewModel::probeDeviceAccess,
+                    onRequestShizukuPermission = viewModel::requestShizukuPermission,
+                    onOpenShizukuApp = viewModel::openShizukuApp,
+                    onSetAllowPrivilegedTools = viewModel::setAllowPrivilegedTools,
                     onSaveProvider = { profile, key ->
                         viewModel.updateProvider(profile, key)
                     },
@@ -2925,7 +2941,7 @@ private fun StepDots(step: Int) {
         repeat(3) { index ->
             Box(
                 Modifier.height(5.dp).weight(1f)
-                    .background(if (index <= step) PocketOrange else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    .background(if (index <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
         }
     }
@@ -2990,7 +3006,7 @@ private fun ProviderChoiceStep(
                 stringResource(R.string.provider_step_of, 2, 3),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = PocketOrange,
+                color = MaterialTheme.colorScheme.primary,
                 letterSpacing = 1.1.sp,
             )
             Spacer(Modifier.weight(1f))
@@ -3137,7 +3153,7 @@ private fun ProviderChoiceRow(
         ProviderKind.OPENCODE_ZEN -> Color(0xFF22C55E)
         ProviderKind.OPENCODE_GO -> Color(0xFF0EA5E9)
         ProviderKind.NVIDIA_NIM -> Color(0xFF76B900)
-        ProviderKind.CUSTOM -> PocketOrange
+        ProviderKind.CUSTOM -> MaterialTheme.colorScheme.primary
     }
     val mark = when (provider) {
         ProviderKind.CLAUDE -> "C"
@@ -3365,12 +3381,12 @@ private fun ProviderCredentialsStep(
                                 Box(
                                     Modifier.size(20.dp).border(
                                         if (model == option.id) 2.dp else 1.dp,
-                                        if (model == option.id) PocketOrange else MaterialTheme.colorScheme.outline,
+                                        if (model == option.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         CircleShape,
                                     ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (model == option.id) Box(Modifier.size(9.dp).background(PocketOrange, CircleShape))
+                                    if (model == option.id) Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -3388,7 +3404,7 @@ private fun ProviderCredentialsStep(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.provider_step_of, 3, 3), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(stringResource(R.string.provider_step_of, 3, 3), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.weight(1f))
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3557,7 +3573,7 @@ private fun ClaudeSubscriptionCredentialsStep(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.provider_step_of, 3, 3), color = PocketOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(stringResource(R.string.provider_step_of, 3, 3), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.weight(1f))
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3588,7 +3604,7 @@ private fun ClaudeSubscriptionCredentialsStep(
                             "claude setup-token",
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             fontFamily = FontFamily.Monospace,
-                            color = PocketOrange,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     Text(stringResource(R.string.provider_claude_step_two), fontSize = 13.sp)
@@ -3656,9 +3672,27 @@ private fun ProjectsScreen(
     var importExpanded by rememberSaveable { mutableStateOf(false) }
     var gitUrl by rememberSaveable { mutableStateOf("") }
     var repositorySearch by rememberSaveable { mutableStateOf("") }
+    var projectSearch by rememberSaveable { mutableStateOf("") }
+    var projectFilter by rememberSaveable { mutableStateOf(0) } // 0=All, 1=Android, 2=Quick, 3=Code
     var name by rememberSaveable { mutableStateOf("") }
     var androidTemplate by rememberSaveable { mutableStateOf<AndroidTemplate?>(null) }
     val projects = state.projects
+    val filteredProjects = remember(projects, projectSearch, projectFilter) {
+        val q = projectSearch.trim()
+        projects.filter { p ->
+            val matchesFilter = when (projectFilter) {
+                1 -> p.type == ProjectType.ANDROID
+                2 -> p.kind == ProjectKind.QUICK_PROJECT
+                3 -> p.type != ProjectType.ANDROID && p.kind != ProjectKind.QUICK_PROJECT
+                else -> true
+            }
+            val matchesQuery = q.isEmpty() ||
+                p.name.contains(q, ignoreCase = true) ||
+                p.language.contains(q, ignoreCase = true) ||
+                p.slug.contains(q, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }
+    }
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         onInstallUpdate()
@@ -3670,81 +3704,165 @@ private fun ProjectsScreen(
         if (state.appUpdate != null) showUpdateDialog = true
     }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
-            CenterAlignedTopAppBar(
-                modifier = Modifier.padding(top = 4.dp),
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text(
-                            "Code Studio",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            StudioTopBar(
+                centered = true,
+                navigationIcon = {
+                    val isDarkNow = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            if (isDarkNow) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = "Toggle theme",
                         )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                title = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Android IDE", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(
+                            "Mobile Coding Studio",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
+                    }
+                },
             )
         },
     ) { padding ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Surface(
-                        modifier = Modifier.size(72.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                StudioGradientHero {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            BrandMark(compact = false)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    PulseDot(color = PocketGreen, active = true, size = 7.dp)
+                                    Text(
+                                        "STUDIO READY",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            Text(
+                                "${projects.size} ${if (projects.size == 1) "project" else "projects"}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                        Spacer(Modifier.height(14.dp))
+                        Surface(
+                            modifier = Modifier.size(64.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                BrandMark(compact = false)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            stringResource(R.string.projects_hero_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.projects_hero_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        ApiStatusChip(state = state, onSettings = onSettings, onPing = onPing)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.projects_hero_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StudioOverviewTile(
+                        label = "Projects",
+                        value = "${projects.size}",
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.projects_hero_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    StudioOverviewTile(
+                        label = "Android",
+                        value = "${projects.count { it.type == ProjectType.ANDROID }}",
+                        accent = PocketGreen,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StudioOverviewTile(
+                        label = "Agent",
+                        value = state.agentKind.localizedTitle().substringBefore(' '),
+                        accent = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StudioActionRow(
-                        icon = Icons.Default.Chat,
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StudioBentoTile(
+                        icon = Icons.Default.AutoAwesome,
                         title = stringResource(R.string.projects_quick_project),
+                        subtitle = "Instant AI chat",
                         accent = MaterialTheme.colorScheme.primary,
+                        highlighted = true,
+                        modifier = Modifier.weight(1f),
                         onClick = onCreateQuickProject,
                     )
-                    StudioActionRow(
+                    StudioBentoTile(
                         icon = Icons.Default.Add,
                         title = stringResource(R.string.projects_new_project),
-                        accent = MaterialTheme.colorScheme.primary,
+                        subtitle = "Android · Code",
+                        accent = PocketGreen,
+                        highlighted = false,
+                        modifier = Modifier.weight(1f),
                         onClick = { showCreate = true },
                     )
                 }
                 Spacer(Modifier.height(8.dp))
                 val isImportExpanded = importExpanded || state.projectImporting || state.gitCloneRunning
-                Surface(
+                StudioCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Column {
                         Row(
@@ -3843,7 +3961,7 @@ private fun ProjectsScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Mobile Harness ${update.versionName}", fontWeight = FontWeight.Bold)
+                                Text("Android IDE ${update.versionName}", fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.ws_update_ready), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(stringResource(R.string.ws_update), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -3851,7 +3969,48 @@ private fun ProjectsScreen(
                     }
                 }
             }
-            item { Text(stringResource(R.string.projects_your_projects), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item {
+                Spacer(Modifier.height(4.dp))
+                StudioSectionHeader(
+                    title = stringResource(R.string.projects_your_projects),
+                    count = projects.size,
+                )
+            }
+            if (projects.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = projectSearch,
+                            onValueChange = { projectSearch = it },
+                            placeholder = { Text("Search projects...", fontSize = 13.sp) },
+                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (projectSearch.isNotEmpty()) {
+                                    IconButton(onClick = { projectSearch = "" }) {
+                                        Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val filterTabs = listOf("All", "Android", "Quick Chat", "Code")
+                            filterTabs.forEachIndexed { idx, label ->
+                                FilterChip(
+                                    selected = projectFilter == idx,
+                                    onClick = { projectFilter = idx },
+                                    label = { Text(label, fontSize = 12.sp) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (projects.isEmpty()) {
                 item {
                     Card(
@@ -3899,17 +4058,38 @@ private fun ProjectsScreen(
                         }
                     }
                 }
+            } else if (filteredProjects.isEmpty()) {
+                item {
+                    StudioCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                            Text("No matching projects", fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = { projectSearch = ""; projectFilter = 0 }) {
+                                Text("Clear filters")
+                            }
+                        }
+                    }
+                }
             } else {
-                items(projects, key = { it.id }) { project ->
-                    ProjectCard(
-                        project = project,
-                        taskRunning = state.isRunning && state.activeProject?.id == project.id,
-                        terminalRunning = state.projectTerminalRunning && state.activeProject?.id == project.id,
-                        buildRunning = state.androidBuildRunning && state.activeProject?.id == project.id,
-                        onOpen = { onOpen(project) },
-                        onRename = { onRenameProject(project.id, it) },
-                        onDelete = { onDeleteProject(project.id) },
-                    )
+                itemsIndexed(filteredProjects, key = { _, p -> p.id }) { idx, project ->
+                    StaggeredEnter(index = idx.coerceAtMost(8), stepMs = 35L) {
+                        ProjectCard(
+                            project = project,
+                            taskRunning = state.isRunning && state.activeProject?.id == project.id,
+                            terminalRunning = state.projectTerminalRunning && state.activeProject?.id == project.id,
+                            buildRunning = state.androidBuildRunning && state.activeProject?.id == project.id,
+                            onOpen = { onOpen(project) },
+                            onRename = { onRenameProject(project.id, it) },
+                            onDelete = { onDeleteProject(project.id) },
+                        )
+                    }
                 }
             }
         }
@@ -3981,7 +4161,7 @@ private fun ProjectsScreen(
     )
     if (showGitDialog) AlertDialog(
         onDismissRequest = { if (!state.gitCloneRunning) showGitDialog = false },
-        icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
+        icon = { Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.ws_clone_git_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4011,7 +4191,7 @@ private fun ProjectsScreen(
         }
         AlertDialog(
             onDismissRequest = { if (!state.gitCloneRunning) showGitHubDialog = false },
-            icon = { Icon(Icons.Default.Code, null, tint = PocketOrange) },
+            icon = { Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(state.githubLogin?.let { stringResource(R.string.projects_github_account, it) } ?: stringResource(R.string.projects_connect_github)) },
             text = {
                 when (state.githubAuthStatus) {
@@ -4082,7 +4262,7 @@ private fun ProjectsScreen(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 ) {
                                     Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(if (repository.private) Icons.Default.Key else Icons.Default.Code, null, modifier = Modifier.size(17.dp), tint = PocketOrange)
+                                        Icon(if (repository.private) Icons.Default.Key else Icons.Default.Code, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(9.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(repository.fullName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -4119,7 +4299,7 @@ private fun ProjectsScreen(
         val progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
         AlertDialog(
             onDismissRequest = { if (!installing) showUpdateDialog = false },
-            icon = { Icon(Icons.Default.Download, null, tint = PocketOrange, modifier = Modifier.size(34.dp)) },
+            icon = { Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp)) },
             title = { Text(stringResource(R.string.ws_update_to, update.versionName), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4169,36 +4349,36 @@ private fun ProjectsScreen(
 }
 
 @Composable
-private fun StudioActionRow(
-    icon: ImageVector,
-    title: String,
+private fun StudioOverviewTile(
+    label: String,
+    value: String,
     accent: Color,
-    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick),
+        modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
             Text(
-                text = title,
+                text = value,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
+                color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -4279,7 +4459,7 @@ private fun ApiStatusChip(state: AppUiState, onSettings: () -> Unit, onPing: () 
                 modifier = Modifier.size(28.dp),
             ) {
                 if (state.apiPingStatus == ApiPingStatus.PINGING) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketOrange)
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 } else {
                     Icon(
                         Icons.Default.Refresh,
@@ -4307,19 +4487,30 @@ private fun ProjectCard(
     var showRename by rememberSaveable(project.id) { mutableStateOf(false) }
     var showDelete by rememberSaveable(project.id) { mutableStateOf(false) }
     var renameText by rememberSaveable(project.id) { mutableStateOf(project.name) }
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    val accentColor = when {
+        project.type == ProjectType.ANDROID -> PocketGreen
+        project.kind == ProjectKind.QUICK_PROJECT -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    StudioCard(
+        modifier = Modifier.fillMaxWidth().pressScale(0.985f, onOpen),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .width(3.5.dp)
+                    .height(44.dp)
+                    .background(accentColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp)),
+            )
+            Spacer(Modifier.width(10.dp))
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = if (project.type == ProjectType.ANDROID) PocketGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Icon(
-                    if (project.type == ProjectType.ANDROID) Icons.Default.Android else Icons.Default.Folder,
+                    if (project.type == ProjectType.ANDROID) Icons.Default.Android else if (project.kind == ProjectKind.QUICK_PROJECT) Icons.Default.Chat else Icons.Default.Folder,
                     null,
                     Modifier.padding(12.dp),
                     tint = if (project.type == ProjectType.ANDROID) PocketGreen else MaterialTheme.colorScheme.primary,
@@ -4337,17 +4528,14 @@ private fun ProjectCard(
                     )
                     if (taskRunning || terminalRunning || buildRunning) {
                         Spacer(Modifier.width(8.dp))
-                        CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            when {
+                        StudioStatusBadge(
+                            label = when {
                                 taskRunning -> stringResource(R.string.ws_task_running)
                                 buildRunning -> stringResource(R.string.an_android_build)
                                 else -> stringResource(R.string.ws_terminal_running)
                             },
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            pulse = true,
                         )
                     }
                 }
@@ -4358,7 +4546,30 @@ private fun ProjectCard(
                     maxLines = 1,
                 )
                 Text("/workspace/${project.slug}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                Text("${project.language} · ${project.localizedUpdatedAt()}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val badgeLabel = when {
+                        project.type == ProjectType.ANDROID -> "Android"
+                        project.kind == ProjectKind.QUICK_PROJECT -> "Quick Chat"
+                        else -> project.language
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (project.type == ProjectType.ANDROID) PocketGreen.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (project.type == ProjectType.ANDROID) PocketGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                    Text(project.localizedUpdatedAt(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.ws_project_options)) }
@@ -4802,50 +5013,46 @@ private fun WorkspaceScreen(
     }
     GlassScaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(
-                                state.activeProject?.name.orEmpty(),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = {},
-                                    onLongClick = {
-                                        Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
-                                    },
-                                ),
-                            )
-                            // Agent first so it always stays visible; a long chat title is cut with "…".
-                            Text(
-                                "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            StudioTopBar(
+                title = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            state.activeProject?.name.orEmpty(),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
+                                },
+                            ),
+                        )
+                        // Agent first so it always stays visible; a long chat title is cut with "…".
+                        Text(
+                            "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
+                actions = {
+                    if (isAndroidProject) {
+                        IconButton(
+                            onClick = { showAndroidBuild = true },
+                            enabled = !state.isRunning && !state.projectTerminalRunning,
+                        ) {
+                            if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android), tint = PocketGreen)
                         }
-                    },
-                    navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
-                    actions = {
-                        if (isAndroidProject) {
-                            IconButton(
-                                onClick = { showAndroidBuild = true },
-                                enabled = !state.isRunning && !state.projectTerminalRunning,
-                            ) {
-                                if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android))
-                            }
-                        }
-                        ProjectChatsButton(onClick = { showChats = true })
-                        if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            }
+                    }
+                    ProjectChatsButton(onClick = { showChats = true })
+                    if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+                },
+            )
         },
         bottomBar = {
             if (!keyboardVisible) {
@@ -5699,14 +5906,14 @@ private fun FileViewerScreen(
 
     // Code palette follows the app theme (light or dark) instead of a fixed dark scheme.
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val codeBackground = if (darkTheme) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface
-    val codeText = if (darkTheme) Color(0xFFE2E8F0) else MaterialTheme.colorScheme.onSurface
-    val gutterText = if (darkTheme) Color(0xFF6E7681) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-    val toolbarBackground = if (darkTheme) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val codeBackground = if (darkTheme) Color(0xFF0C0E13) else MaterialTheme.colorScheme.surface
+    val codeText = if (darkTheme) Color(0xFFE4E6EE) else MaterialTheme.colorScheme.onSurface
+    val gutterText = if (darkTheme) Color(0xFF6B7388) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    val toolbarBackground = if (darkTheme) Color(0xFF181B23) else MaterialTheme.colorScheme.surfaceContainerLow
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            StudioTopBar(
                 title = {
                     Column {
                         Text(fileName, fontWeight = FontWeight.SemiBold)
@@ -5736,7 +5943,7 @@ private fun FileViewerScreen(
                                 Icon(
                                     if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                                     stringResource(R.string.copy_file_contents),
-                                    tint = if (copied) PocketOrange else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -5747,7 +5954,6 @@ private fun FileViewerScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
     ) { padding ->
@@ -5755,7 +5961,7 @@ private fun FileViewerScreen(
             when {
                 file.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PocketOrange)
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 file.content == null -> {
@@ -6204,7 +6410,7 @@ private fun FilesTab(
                 Icon(
                     if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                     null,
-                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else fileEntryTint(entry.name),
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(
@@ -6461,6 +6667,47 @@ private fun ChatTab(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (messages.size <= 1 && !isRunning) {
+                    item(key = "chat-cockpit-hero") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 22.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ClaudeStarburst(
+                                size = 44.dp,
+                                color = ClaudeCoral,
+                                animate = false,
+                            )
+                            Text(
+                                text = "Back at it · ${stringResource(agentKind.titleRes())}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    PulseDot(color = PocketGreen, active = true, size = 6.dp)
+                                    Text(
+                                        text = "AI Coding Cockpit · Ready",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 items(messages, key = { it.id }) { message ->
                     if (message.workItems.isNotEmpty()) {
                         WorkBlockCard(message)
@@ -6547,14 +6794,16 @@ private fun ChatTab(
                 }
             }
         } else Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
                 if (queuedFollowUps.isNotEmpty()) {
                     Column(
                         Modifier
@@ -6613,60 +6862,63 @@ private fun ChatTab(
 
                 val canSend = (prompt.isNotBlank() && prompt != "/") || pendingAttachments.isNotEmpty()
 
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (canSend) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                if (messages.size <= 1 && !isRunning && prompt.isEmpty() && pendingAttachments.isEmpty()) {
+                    val starterPrompts = listOf(
+                        "Explore project" to "Explore this project and summarize its structure and key files.",
+                        "Find bugs" to "Review this project for bugs, edge cases, or crash risks and suggest fixes.",
+                        "Build feature" to "Help me plan and implement a new feature in this project.",
+                        "Write tests" to "Add unit tests covering the core logic in this project.",
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.Bottom,
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        var attachMenuOpen by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(
-                                onClick = { attachMenuOpen = true },
-                                enabled = pendingAttachments.size < 5,
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AttachFile,
-                                    contentDescription = stringResource(R.string.chat_attach_files),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_take_photo)) },
-                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null) },
-                                    onClick = { attachMenuOpen = false; onTakePhoto() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_choose_files)) },
-                                    leadingIcon = { Icon(Icons.Default.AttachFile, null) },
-                                    onClick = { attachMenuOpen = false; onAttach() },
-                                )
-                            }
+                        starterPrompts.forEach { (chipLabel, chipPrompt) ->
+                            AssistChip(
+                                onClick = { prompt = chipPrompt },
+                                label = { Text(chipLabel, fontSize = 12.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                            )
                         }
+                    }
+                }
 
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (canSend) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         BasicTextField(
                             value = prompt,
                             onValueChange = { prompt = it },
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 4.dp, vertical = 10.dp)
-                                .heightIn(min = 20.dp, max = 130.dp),
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp)
+                                .heightIn(min = 24.dp, max = 140.dp),
                             textStyle = TextStyle(
                                 color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
+                                fontSize = 15.5.sp,
+                                lineHeight = 21.sp,
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -6676,7 +6928,7 @@ private fun ChatTab(
                                         Text(
                                             text = stringResource(R.string.chat_message_agent, stringResource(agentKind.titleRes())),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 15.sp,
+                                            fontSize = 15.5.sp,
                                         )
                                     }
                                     innerTextField()
@@ -6684,57 +6936,139 @@ private fun ChatTab(
                             },
                         )
 
-                        Spacer(Modifier.width(4.dp))
-
-                        if (isRunning) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.error,
-                                        shape = CircleShape,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            var attachMenuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clickable(enabled = pendingAttachments.size < 5) { attachMenuOpen = true },
+                                    shape = CircleShape,
+                                    color = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = stringResource(R.string.chat_attach_files),
+                                            modifier = Modifier.size(19.dp),
+                                            tint = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = attachMenuOpen,
+                                    onDismissRequest = { attachMenuOpen = false },
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_take_photo), fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                        onClick = { attachMenuOpen = false; onTakePhoto() },
                                     )
-                                    .clickable(onClick = onStop),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Stop,
-                                    contentDescription = stringResource(R.string.ws_stop_ai_task),
-                                    tint = MaterialTheme.colorScheme.onError,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                    DropdownMenuItem(
+                                        text = { Text("Photos & Media", fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(Icons.Default.Image, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                        onClick = { attachMenuOpen = false; onAttach() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_choose_files), fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                        onClick = { attachMenuOpen = false; onAttach() },
+                                    )
+                                    if (skillProjectId != null) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Skills (/)", fontWeight = FontWeight.Medium) },
+                                            leadingIcon = { Icon(Icons.Default.AutoAwesome, null, tint = ClaudeCoral) },
+                                            onClick = { attachMenuOpen = false; prompt = "/" },
+                                        )
+                                    }
+                                }
                             }
-                            if (canSend) Spacer(Modifier.width(6.dp))
-                        }
-                        if (!isRunning || canSend) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(
-                                        color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable(
-                                        enabled = canSend,
-                                        onClick = {
-                                            if (canSend) {
-                                                onSend(prompt, selectedSkill)
-                                                prompt = ""
-                                                onClearSkill()
-                                            }
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.ArrowUpward,
-                                    contentDescription = stringResource(R.string.chat_send),
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(19.dp),
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    ClaudeStarburst(size = 13.dp, color = ClaudeCoral, animate = isRunning)
+                                    Text(
+                                        text = stringResource(agentKind.titleRes()),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+
+                            if (isRunning) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            color = MaterialTheme.colorScheme.error,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable(onClick = onStop),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Stop,
+                                        contentDescription = stringResource(R.string.ws_stop_ai_task),
+                                        tint = MaterialTheme.colorScheme.onError,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                if (canSend) Spacer(Modifier.width(8.dp))
+                            }
+                            if (!isRunning || canSend) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            color = if (canSend) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable(
+                                            enabled = canSend,
+                                            onClick = {
+                                                if (canSend) {
+                                                    onSend(prompt, selectedSkill)
+                                                    prompt = ""
+                                                    onClearSkill()
+                                                }
+                                            },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowUpward,
+                                        contentDescription = stringResource(R.string.chat_send),
+                                        tint = if (canSend) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -6795,10 +7129,19 @@ private fun LiveClaudeProcess(
     thinkingActive: Boolean,
 ) {
     val elapsedSeconds = startedAtMillis?.let { rememberLiveElapsedSeconds(it).toLong() } ?: 0L
-    ClaudeActivityDisclosure(
+    val latestThink = processItems.lastOrNull { it.title == "Think" && !it.isComplete }
+    val thinkingHint = if (latestThink != null && latestThink.detail.isNotBlank()) {
+        liveTail(latestThink.detail, 70)
+    } else {
+        stringResource(R.string.ws_activity_analyzing_request)
+    }
+    ClaudeTimelineDisclosure(
         items = processItems,
         headline = activityHeadline(processItems, elapsedSeconds, thinkingActive),
         isRunning = isRunning,
+        thinkingActive = thinkingActive,
+        thinkingHint = thinkingHint,
+        durationLabel = formatDuration(elapsedSeconds),
     )
 }
 
@@ -6806,9 +7149,13 @@ private fun LiveClaudeProcess(
 private fun WorkBlockCard(message: ChatMessage) {
     val seconds = (message.workedMillis / 1_000L).coerceAtLeast(1L)
     Column {
-        ClaudeActivityDisclosure(
+        ClaudeTimelineDisclosure(
             items = message.workItems,
             headline = activityHeadline(message.workItems, seconds, message.workItems.isEmpty()),
+            isRunning = false,
+            thinkingActive = false,
+            thinkingHint = "",
+            durationLabel = stringResource(R.string.ws_worked_for, formatDuration(seconds)),
         )
         if (message.workItems.lastOrNull()?.title?.startsWith("Task stopped") == true) {
             Text(
@@ -7190,25 +7537,59 @@ private fun MessageBubble(message: ChatMessage, onRunInTerminal: (String) -> Uni
     } else {
         message.text
     }
+    val bubbleShape = if (message.fromUser) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+    } else {
+        RoundedCornerShape(18.dp)
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
         Surface(
-            color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth(if (message.fromUser) .82f else .92f),
+            color = if (message.fromUser) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = bubbleShape,
+            border = if (message.fromUser) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            },
+            modifier = Modifier.fillMaxWidth(if (message.fromUser) .84f else .97f),
         ) {
-            Column(Modifier.padding(top = 12.dp)) {
+            Column(Modifier.padding(top = 13.dp)) {
+                if (!message.fromUser) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        )
+                        Text(
+                            text = "Claude",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 0.3.sp,
+                        )
+                    }
+                }
                 SelectionContainer {
                     if (message.fromUser) {
                         Text(
                             text = message.text,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 9.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                lineHeight = 22.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
                         MarkdownText(
                             markdown = displayedText,
-                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 9.dp),
                             color = MaterialTheme.colorScheme.onSurface,
                             onRunCode = onRunInTerminal,
                         )
@@ -7244,25 +7625,53 @@ private fun AttachmentChip(
     onOpen: (() -> Unit)?,
     onRemove: (() -> Unit)?,
 ) {
-    val icon = when {
-        attachment.mimeType.startsWith("image/") -> Icons.Default.Image
-        else -> Icons.Default.Description
-    }
+    val isImage = attachment.mimeType.startsWith("image/")
+    val icon = if (isImage) Icons.Default.Image else Icons.Default.Description
     Surface(
         modifier = Modifier.then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (isImage) ClaudeCoral.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
     ) {
-        Row(Modifier.padding(start = 9.dp, end = if (onRemove == null) 10.dp else 3.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(17.dp), tint = PocketOrange)
-            Spacer(Modifier.width(7.dp))
-            Column(Modifier.widthIn(max = 180.dp)) {
-                Text(attachment.displayName, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatFileSize(attachment.sizeBytes), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.padding(start = 8.dp, end = if (onRemove == null) 12.dp else 4.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isImage) ClaudeCoral.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        null,
+                        Modifier.size(18.dp),
+                        tint = if (isImage) ClaudeCoral else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.widthIn(max = 170.dp)) {
+                Text(
+                    attachment.displayName,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (isImage) "Media · ${formatFileSize(attachment.sizeBytes)}" else formatFileSize(attachment.sizeBytes),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (onRemove != null) {
-                IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Close, stringResource(R.string.ws_remove_attachment), Modifier.size(15.dp))
                 }
             }
@@ -7313,7 +7722,7 @@ private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: (
                 Icon(
                     if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                     null,
-                    tint = if (entry.isDirectory) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else fileEntryTint(entry.name),
                 )
                 Spacer(Modifier.width(11.dp))
                 Text(entry.name, Modifier.weight(1f))
@@ -7325,11 +7734,19 @@ private fun FilesTab(files: List<WorkspaceEntry>, loading: Boolean, onRefresh: (
     }
 }
 
-private fun formatFileSize(bytes: Long): String = when {
-    bytes < 1_024 -> "$bytes B"
-    bytes < 1_048_576 -> "%.1f KB".format(bytes / 1_024.0)
-    else -> "%.1f MB".format(bytes / 1_048_576.0)
+@Composable
+private fun fileEntryTint(fileName: String): Color = when (fileName.substringAfterLast('.', "").lowercase()) {
+    "kt", "kts" -> Color(0xFFB39DDB)
+    "java" -> Color(0xFFFFB74D)
+    "xml", "html", "svg" -> Color(0xFFFF8A65)
+    "json", "yaml", "yml", "toml", "properties" -> Color(0xFFFFD54F)
+    "py", "sh", "bash" -> PocketGreen
+    "md", "txt" -> Color(0xFF81D4FA)
+    "c", "cpp", "h", "hpp", "cmake" -> Color(0xFF64B5F6)
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
+
+private fun formatFileSize(bytes: Long): String = RuntimeInstaller.formatByteSize(bytes)
 
 @Composable
 private fun ChangesTab(
@@ -7455,12 +7872,18 @@ private fun PreviewTab(ready: Boolean, url: String?) {
     var activeUrl by rememberSaveable(url) { mutableStateOf(if (ready) url else null) }
     var addressError by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+    var mobileFrame by rememberSaveable { mutableStateOf(false) }
+    var copiedUrl by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val localUrlError = stringResource(R.string.ws_preview_use_local_url)
     val externalBlockedError = stringResource(R.string.ws_preview_external_blocked)
 
-    val navigate = {
-        val normalized = normalizePreviewUrl(address)
+    val navigate: (String) -> Unit = { input ->
+        val normalized = normalizePreviewUrl(input)
         if (normalized == null) {
             addressError = localUrlError
         } else {
@@ -7480,47 +7903,136 @@ private fun PreviewTab(ready: Boolean, url: String?) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        // Browser chrome header
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 1.dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = address,
-                        onValueChange = {
-                            address = it
-                            addressError = null
-                        },
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = { webView?.goBack() },
+                        enabled = canGoBack,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { webView?.goForward() },
+                        enabled = canGoForward,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", modifier = Modifier.size(18.dp))
+                    }
+                    Surface(
                         modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.workspace_preview_url)) },
-                        placeholder = { Text("localhost:3000") },
-                        leadingIcon = {
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (addressError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Box(
-                                Modifier.size(8.dp).background(
-                                    if (activeUrl != null) PocketGreen else MaterialTheme.colorScheme.outline,
-                                    CircleShape,
-                                ),
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        if (activeUrl != null) PocketGreen else MaterialTheme.colorScheme.outline,
+                                        CircleShape,
+                                    ),
                             )
+                            Spacer(Modifier.width(8.dp))
+                            BasicTextField(
+                                value = address,
+                                onValueChange = {
+                                    address = it
+                                    addressError = null
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                keyboardActions = KeyboardActions(onGo = { navigate(address) }),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { inner ->
+                                    if (address.isEmpty()) {
+                                        Text(
+                                            text = "http://localhost:3000",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                    }
+                                    inner()
+                                },
+                            )
+                            if (address.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        address = ""
+                                        addressError = null
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear URL", modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            if (activeUrl == null || address != activeUrl) navigate(address) else webView?.reload()
                         },
-                        trailingIcon = {
-                            IconButton(onClick = navigate) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.ws_open_url))
+                        enabled = address.isNotBlank(),
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.ws_refresh_preview), modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { mobileFrame = !mobileFrame },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            if (mobileFrame) Icons.Default.PhoneAndroid else Icons.Default.Laptop,
+                            contentDescription = if (mobileFrame) "Mobile frame" else "Full width",
+                            tint = if (mobileFrame) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val toCopy = activeUrl ?: address
+                            if (toCopy.isNotBlank()) {
+                                clipboard.setText(AnnotatedString(toCopy))
+                                copiedUrl = true
+                                scope.launch { delay(1600); copiedUrl = false }
                             }
                         },
-                        isError = addressError != null,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go,
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { navigate() }),
-                    )
-                    IconButton(
-                        onClick = { webView?.reload() ?: navigate() },
-                        enabled = address.isNotBlank(),
+                        enabled = (activeUrl ?: address).isNotBlank(),
+                        modifier = Modifier.size(34.dp),
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.ws_refresh_preview))
+                        Icon(
+                            if (copiedUrl) Icons.Default.Check else Icons.Default.ContentCopy,
+                            contentDescription = "Copy URL",
+                            tint = if (copiedUrl) PocketGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                 }
                 if (addressError != null) {
@@ -7528,53 +8040,149 @@ private fun PreviewTab(ready: Boolean, url: String?) {
                         addressError.orEmpty(),
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 16.dp, top = 3.dp),
+                        modifier = Modifier.padding(start = 14.dp, top = 4.dp),
                     )
                 } else if (loading) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 5.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
+
         val targetUrl = activeUrl
         if (targetUrl == null) {
-            EmptyState(Icons.Default.PlayArrow, stringResource(R.string.workspace_preview_not_running), stringResource(R.string.workspace_preview_not_running_description))
-        } else {
-            AndroidView(
-                factory = { context ->
-                    WebView(context).apply {
-                        webView = this
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                loading = newProgress < 100
+            Box(
+                modifier = Modifier.fillMaxSize().padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                StudioGradientHero(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(56.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp),
+                                )
                             }
                         }
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val target = request?.url ?: return true
-                                if (!target.isLoopbackPreviewUrl()) {
-                                    addressError = externalBlockedError
-                                    return true
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.workspace_preview_not_running),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.workspace_preview_not_running_description),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf("3000", "5173", "8080", "4200").forEach { port ->
+                                Surface(
+                                    onClick = { navigate("http://localhost:$port") },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                ) {
+                                    Text(
+                                        text = "localhost:$port",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    )
                                 }
-                                address = target.toString()
-                                return false
-                            }
-
-                            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                                val target = request?.url ?: return blockedPreviewResponse()
-                                return if (target.isLoopbackPreviewUrl()) null else blockedPreviewResponse()
                             }
                         }
-                        loadUrl(targetUrl)
                     }
-                },
-                update = { current ->
-                    webView = current
-                    if (current.url != targetUrl) current.loadUrl(targetUrl)
-                },
-                modifier = Modifier.fillMaxSize(),
+                }
+            }
+        } else {
+            val frameWidth by animateDpAsState(
+                targetValue = if (mobileFrame) 390.dp else 1200.dp,
+                label = "previewFrameWidth",
             )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = frameWidth)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(if (mobileFrame) 12.dp else 0.dp),
+                    shape = RoundedCornerShape(if (mobileFrame) 24.dp else 0.dp),
+                    border = if (mobileFrame) BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    AndroidView(
+                        factory = { context ->
+                            WebView(context).apply {
+                                webView = this
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loading = newProgress < 100
+                                    }
+                                }
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        canGoBack = view?.canGoBack() == true
+                                        canGoForward = view?.canGoForward() == true
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                        val target = request?.url ?: return true
+                                        if (!target.isLoopbackPreviewUrl()) {
+                                            addressError = externalBlockedError
+                                            return true
+                                        }
+                                        address = target.toString()
+                                        return false
+                                    }
+
+                                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                                        val target = request?.url ?: return blockedPreviewResponse()
+                                        return if (target.isLoopbackPreviewUrl()) null else blockedPreviewResponse()
+                                    }
+                                }
+                                loadUrl(targetUrl)
+                            }
+                        },
+                        update = { current ->
+                            webView = current
+                            canGoBack = current.canGoBack()
+                            canGoForward = current.canGoForward()
+                            if (current.url != targetUrl) current.loadUrl(targetUrl)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }
@@ -7619,29 +8227,49 @@ private fun EmptyState(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun BrandMark(modifier: Modifier = Modifier, compact: Boolean = false) {
     val size = if (compact) 32.dp else 50.dp
-    val iconSize = if (compact) 17.dp else 24.dp
     val cornerRadius = if (compact) 9.dp else 14.dp
     val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
 
     Box(
         modifier = modifier
             .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
             .background(
-                color = primary.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(cornerRadius),
+                Brush.linearGradient(
+                    listOf(Color(0xFF1F1D1B), Color(0xFF121210)),
+                ),
             )
             .border(
                 width = 1.dp,
-                color = primary.copy(alpha = 0.32f),
+                color = primary.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(cornerRadius),
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Default.Terminal,
-            contentDescription = "Mobile Harness",
-            modifier = Modifier.size(iconSize),
-            tint = primary,
-        )
+        Canvas(modifier = Modifier.size(if (compact) 20.dp else 30.dp)) {
+            val w = this.size.width
+            val h = this.size.height
+            val stroke = Stroke(width = w * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val leftBracket = Path().apply {
+                moveTo(w * 0.34f, h * 0.25f)
+                lineTo(w * 0.12f, h * 0.50f)
+                lineTo(w * 0.34f, h * 0.75f)
+            }
+            val rightBracket = Path().apply {
+                moveTo(w * 0.66f, h * 0.25f)
+                lineTo(w * 0.88f, h * 0.50f)
+                lineTo(w * 0.66f, h * 0.75f)
+            }
+            drawPath(leftBracket, color = primary, style = stroke)
+            drawPath(rightBracket, color = tertiary, style = stroke)
+            drawLine(
+                color = Color(0xFFF4F1EA),
+                start = Offset(w * 0.55f, h * 0.22f),
+                end = Offset(w * 0.45f, h * 0.78f),
+                strokeWidth = w * 0.12f,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }

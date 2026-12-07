@@ -100,6 +100,11 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getBoolean("backup_feature_seen", false)
         set(value) { preferences.edit().putBoolean("backup_feature_seen", value).apply() }
 
+    /** Allows coding agents & terminal helpers to invoke Shizuku / `su` when granted. */
+    var allowPrivilegedTools: Boolean
+        get() = preferences.getBoolean("allow_privileged_tools", true)
+        set(value) { preferences.edit().putBoolean("allow_privileged_tools", value).apply() }
+
     var githubLogin: String
         get() = preferences.getString("github_login", "") ?: ""
         set(value) { preferences.edit().putString("github_login", value).apply() }

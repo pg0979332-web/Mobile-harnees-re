@@ -16,6 +16,7 @@
     <string name="ws_stack_included">περιλαμβάνεται</string>
     <string name="ws_bundles_included_offline">Όλα τα επιλεγμένα πακέτα περιλαμβάνονται σε αυτή την εφαρμογή εκτός σύνδεσης</string>
     <string name="ws_download_total_mb">Λήψη: %1$d MB</string>
+    <string name="ws_download_total_size">Λήψη: %1$s</string>
     <string name="ws_download_c_php_later">Τα πακέτα C/PHP θα ληφθούν αργότερα</string>
     <string name="ws_download_wifi_recommended">Συνιστάται Wi-Fi</string>
     <string name="ws_stack_desc_web">Περιλαμβάνεται στο βασικό runtime</string>

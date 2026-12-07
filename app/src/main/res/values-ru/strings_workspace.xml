@@ -16,6 +16,7 @@
     <string name="ws_stack_included">включено</string>
     <string name="ws_bundles_included_offline">Все выбранные пакеты входят в это офлайн-приложение</string>
     <string name="ws_download_total_mb">Загрузка: %1$d МБ</string>
+    <string name="ws_download_total_size">Загрузка: %1$s</string>
     <string name="ws_download_c_php_later">Пакеты C/PHP загрузятся позже</string>
     <string name="ws_download_wifi_recommended">Рекомендуется Wi-Fi</string>
     <string name="ws_stack_desc_web">Входит в основную среду выполнения</string>

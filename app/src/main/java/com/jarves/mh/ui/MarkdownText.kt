@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jarves.mh.ui.theme.PocketOrange
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -123,7 +122,7 @@ private fun BulletBlock(item: MarkdownBlock.BulletItem, color: Color) {
             modifier = Modifier
                 .padding(top = 8.dp, end = 8.dp)
                 .size(5.dp)
-                .background(PocketOrange, CircleShape),
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
         )
         Text(
             text = formatInlineMarkdown(item.text),
@@ -142,7 +141,7 @@ private fun NumberedBlock(item: MarkdownBlock.NumberedItem, color: Color) {
     ) {
         Text(
             text = item.number,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = PocketOrange),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary),
             modifier = Modifier.padding(end = 6.dp),
         )
         Text(
@@ -168,7 +167,7 @@ private fun QuoteBlock(quote: MarkdownBlock.BlockQuote) {
             modifier = Modifier
                 .width(3.dp)
                 .height(24.dp)
-                .background(PocketOrange, RoundedCornerShape(2.dp)),
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
         )
         Spacer(Modifier.width(10.dp))
         Text(
@@ -189,16 +188,16 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF14171E),
+        color = Color(0xFF0C0E13),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFF2A2E39), RoundedCornerShape(12.dp)),
+            .border(1.dp, Color(0xFF2B303D), RoundedCornerShape(12.dp)),
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF1C202B))
+                    .background(Color(0xFF181B23))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +206,7 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                     text = block.language.ifBlank { stringResource(R.string.ws_md_code_label) },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFF9AA0A6),
+                    color = Color(0xFFAAB1C2),
                     fontFamily = FontFamily.Monospace,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,7 +219,7 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                             Icon(
                                 Icons.Default.PlayArrow,
                                 contentDescription = stringResource(R.string.ws_md_run_in_terminal),
-                                tint = PocketOrange,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -239,7 +238,7 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                         Icon(
                             imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                             contentDescription = stringResource(R.string.ws_md_copy_code),
-                            tint = if (copied) PocketOrange else Color(0xFF9AA0A6),
+                            tint = if (copied) MaterialTheme.colorScheme.primary else Color(0xFFAAB1C2),
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -256,7 +255,7 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
-                    color = Color(0xFFE2E8F0),
+                    color = Color(0xFFE4E6EE),
                 )
             }
         }
@@ -265,8 +264,8 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
 
 @Composable
 private fun formatInlineMarkdown(text: String): AnnotatedString {
-    val codeBg = MaterialTheme.colorScheme.surfaceVariant
-    val codeColor = PocketOrange
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val codeColor = MaterialTheme.colorScheme.primary
     val primaryColor = MaterialTheme.colorScheme.primary
 
     return remember(text, codeBg, codeColor, primaryColor) {

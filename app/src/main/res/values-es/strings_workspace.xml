@@ -16,6 +16,7 @@
     <string name="ws_stack_included">incluido</string>
     <string name="ws_bundles_included_offline">Todos los paquetes seleccionados están incluidos en esta app sin conexión</string>
     <string name="ws_download_total_mb">Descarga: %1$d MB</string>
+    <string name="ws_download_total_size">Descarga: %1$s</string>
     <string name="ws_download_c_php_later">Los paquetes de C/PHP se descargan después</string>
     <string name="ws_download_wifi_recommended">Se recomienda Wi-Fi</string>
     <string name="ws_stack_desc_web">Incluido con el entorno de ejecución principal</string>

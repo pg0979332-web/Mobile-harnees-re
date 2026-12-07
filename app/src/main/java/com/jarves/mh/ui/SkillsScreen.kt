@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jarves.mh.R
+import com.jarves.mh.ui.components.StudioTopBar
 import com.jarves.mh.model.AgentKind
 import com.jarves.mh.network.DirectorySkill
 import com.jarves.mh.network.SkillDirectory
@@ -248,7 +249,7 @@ internal fun SkillsScreen(
     BackHandler { if (!busy) onBack() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            StudioTopBar(
                 title = { Text(stringResource(R.string.skills_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(enabled = !busy, onClick = onBack) {
@@ -277,7 +278,6 @@ internal fun SkillsScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
         containerColor = MaterialTheme.colorScheme.background,

@@ -16,6 +16,7 @@
     <string name="ws_stack_included">已包含</string>
     <string name="ws_bundles_included_offline">所有选定的软件包均已包含在此离线版应用中</string>
     <string name="ws_download_total_mb">下载：%1$d MB</string>
+    <string name="ws_download_total_size">下载：%1$s</string>
     <string name="ws_download_c_php_later">C/PHP 软件包稍后下载</string>
     <string name="ws_download_wifi_recommended">建议使用 Wi-Fi</string>
     <string name="ws_stack_desc_web">随核心运行时一起提供</string>

@@ -1,13 +1,13 @@
 package com.jarves.mh.ui.glass
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,24 +19,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** Settings card for the liquid-glass / motion switches. */
+/** Settings card for the UI surface & motion switches. */
 @Composable
 fun GlassSettingsCard(modifier: Modifier = Modifier) {
     val glass by UiPrefs.glassEffects.collectAsStateWithLifecycle()
     val blur by UiPrefs.glassBlur.collectAsStateWithLifecycle()
     val reduce by UiPrefs.reduceAnimation.collectAsStateWithLifecycle()
     val minimal by UiPrefs.minimalUi.collectAsStateWithLifecycle()
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text("Appearance & motion", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            SwitchRow("Liquid glass", "Glass bars and sheets", glass, UiPrefs::setGlassEffects)
-            SwitchRow("Glass blur", "Blur behind glass (more GPU)", blur, UiPrefs::setGlassBlur)
+            SwitchRow("Surface effects", "Subtle backdrop highlight & sheets", glass, UiPrefs::setGlassEffects)
+            SwitchRow("Glass blur", "Blur behind translucent panels", blur, UiPrefs::setGlassBlur)
             SwitchRow("Reduce animation", "Instant tab changes, static background", reduce, UiPrefs::setReduceAnimation)
-            SwitchRow("Minimal UI", "Solid surfaces, lowest battery use", minimal, UiPrefs::setMinimalUi)
+            SwitchRow("Minimal UI", "Flat solid surfaces, lowest battery use", minimal, UiPrefs::setMinimalUi)
         }
     }
 }

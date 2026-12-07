@@ -65,7 +65,11 @@ object Motion {
 fun Modifier.pressScale(pressedScale: Float = 0.90f, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) pressedScale else 1f, Motion.pressSpring, label = "pressScale")
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !UiPrefs.reduceAnimation.value) pressedScale else 1f,
+        animationSpec = Motion.pressSpring,
+        label = "pressScale",
+    )
     Modifier
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clickable(interactionSource = source, indication = null, onClick = onClick)
@@ -114,9 +118,13 @@ fun TypewriterText(text: String, color: Color, style: TextStyle, charDelayMs: Lo
 /** Fades + slides its content in after `index * stepMs`. Use for lists/cards. */
 @Composable
 fun StaggeredEnter(index: Int, stepMs: Long = 45L, content: @Composable () -> Unit) {
+    if (UiPrefs.reduceAnimation.value) {
+        content()
+        return
+    }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(index * stepMs)
+        delay((index * stepMs).coerceAtMost(320L))
         visible = true
     }
     AnimatedVisibility(
@@ -166,6 +174,10 @@ fun GlowProgressBar(progress: Float, accent: Color, track: Color, modifier: Modi
 /** Shimmering skeleton placeholder. */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier, base: Color, highlight: Color) {
+    if (UiPrefs.reduceAnimation.value) {
+        Box(modifier.clip(RoundedCornerShape(8.dp)).background(base))
+        return
+    }
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "shimmerX")
     Box(

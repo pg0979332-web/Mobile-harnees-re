@@ -16,6 +16,7 @@
     <string name="ws_stack_included">مُضمَّن</string>
     <string name="ws_bundles_included_offline">جميع الحزم المحددة مضمّنة في هذا التطبيق غير المتصل</string>
     <string name="ws_download_total_mb">التنزيل: %1$d ميغابايت</string>
+    <string name="ws_download_total_size">التنزيل: %1$s</string>
     <string name="ws_download_c_php_later">تُنزَّل حزم C/PHP لاحقًا</string>
     <string name="ws_download_wifi_recommended">يُنصح باستخدام Wi-Fi</string>
     <string name="ws_stack_desc_web">مضمّن مع بيئة التشغيل الأساسية</string>

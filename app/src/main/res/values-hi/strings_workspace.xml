@@ -16,6 +16,7 @@
     <string name="ws_stack_included">शामिल</string>
     <string name="ws_bundles_included_offline">सभी चयनित बंडल इस ऑफ़लाइन ऐप में शामिल हैं</string>
     <string name="ws_download_total_mb">डाउनलोड: %1$d MB</string>
+    <string name="ws_download_total_size">डाउनलोड: %1$s</string>
     <string name="ws_download_c_php_later">C/PHP पैकेज बाद में डाउनलोड होंगे</string>
     <string name="ws_download_wifi_recommended">Wi-Fi की सलाह दी जाती है</string>
     <string name="ws_stack_desc_web">कोर रनटाइम के साथ शामिल</string>
