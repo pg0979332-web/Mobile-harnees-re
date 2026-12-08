@@ -44,7 +44,21 @@ internal object TaizenRuntime {
                 if (Files.readSymbolicLink(path).toString() == target.absolutePath) return
                 Files.delete(path)
             } else if (link.exists()) {
-                return // a real file/dir is already there: never replace user data
+                // If an earlier step created guestRoot/root as a real dir before ensureLayout(),
+                // migrate any contents to the real target and replace with the symlink.
+                if (link.isDirectory) {
+                    target.mkdirs()
+                    link.listFiles()?.forEach { child ->
+                        runCatching {
+                            val dest = File(target, child.name)
+                            if (child.isDirectory) child.copyRecursively(dest, overwrite = false)
+                            else if (!dest.exists()) child.copyTo(dest, overwrite = false)
+                        }
+                    }
+                    link.deleteRecursively()
+                } else {
+                    return
+                }
             }
             link.parentFile?.mkdirs()
             Os.symlink(target.absolutePath, link.absolutePath)

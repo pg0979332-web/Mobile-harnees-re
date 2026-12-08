@@ -138,7 +138,10 @@ class RuntimeInstaller(private val context: Context) {
     /** Returns the already verified runtime without performing network or update checks. */
     fun installedRuntime(): InstalledRuntime {
         check(isInstalled()) { str(R.string.rt_install_incomplete) }
-        if (taizen) return InstalledRuntime(proot = File("/system/bin/sh"), rootfs = rootfs)
+        if (taizen) {
+            TaizenRuntime.ensureLayout(context)
+            return InstalledRuntime(proot = File("/system/bin/sh"), rootfs = rootfs)
+        }
         return InstalledRuntime(
             proot = File(context.applicationInfo.nativeLibraryDir, "libproot.so"),
             rootfs = rootfs,
@@ -294,7 +297,11 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> isInstalled() &&
                 // /usr/local/bin/dsh is an absolute guest symlink. File.exists() follows it
                 // against Android's host root and therefore reports false outside PRoot.
-                File(rootfs, "usr/local/lib/dsh/node_modules/.bin/dsh").isFile &&
+                (
+                    File(rootfs, "usr/local/lib/dsh/node_modules/.bin/dsh").exists() ||
+                        (taizen && File(TaizenPrefix.usrDir(context), "bin/dsh").canExecute() &&
+                            File(TaizenPrefix.usrDir(context), "lib/dsh/node_modules/@deepseek-ai/dsh/package.json").isFile)
+                ) &&
                 isSupportedDshVersion(dshMarker.readTextOrNull().orEmpty())
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> isInstalled() &&
                 File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() &&
@@ -512,6 +519,10 @@ class RuntimeInstaller(private val context: Context) {
             onProgress(RuntimeInstallProgress(label, ratio * 0.9f, bytes, total.takeIf { it > 0L }, event = RuntimeInstallEvent.DOWNLOAD))
         }
 
+        if (taizen) {
+            TaizenRuntime.ensureLayout(context)
+            writeTaizenSupportFiles()
+        }
         val destination = File(rootfs, AGY_GUEST_PATH.removePrefix("/"))
         destination.parentFile?.mkdirs()
         val staged = File(destination.parentFile, ".agy-$version.installing")
@@ -553,6 +564,7 @@ class RuntimeInstaller(private val context: Context) {
         expectedVersion: String,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
+        if (taizen) return installTaizenDsh(expectedVersion, onProgress)
         check(isSupportedDshVersion(expectedVersion)) {
             "DeepSeek Harness $expectedVersion is not compatible with this PocketDev build"
         }
@@ -708,7 +720,8 @@ class RuntimeInstaller(private val context: Context) {
      */
     fun ensureDshAndroidCompatibility() {
         if (!isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)) return
-        applyDshAndroidCompatibility(File(rootfs, "usr/local/lib/dsh"), dshMarker.readTextOrNull().orEmpty())
+        val dshRoot = if (taizen) File(TaizenPrefix.usrDir(context), "lib/dsh") else File(rootfs, "usr/local/lib/dsh")
+        applyDshAndroidCompatibility(dshRoot, dshMarker.readTextOrNull().orEmpty())
         dshAndroidCompatibilityMarker.writeText(DSH_ANDROID_COMPATIBILITY_VERSION)
     }
 
@@ -716,14 +729,19 @@ class RuntimeInstaller(private val context: Context) {
         check(isSupportedDshVersion(version)) {
             "DeepSeek Harness $version is not compatible with this PocketDev build"
         }
-        val persistence = File(
-            dshRoot,
-            "node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js",
-        )
-        val localFs = File(
-            dshRoot,
-            "node_modules/@deepseek-ai/dsh-fs-local/lib/index.js",
-        )
+        val nodeModules = File(dshRoot, "node_modules")
+        fun findDshModuleIndex(pkg: String): File {
+            val direct = File(nodeModules, "@deepseek-ai/$pkg/lib/index.js")
+            if (direct.isFile) return direct
+            val nested = File(nodeModules, "@deepseek-ai/dsh/node_modules/@deepseek-ai/$pkg/lib/index.js")
+            if (nested.isFile) return nested
+            return nodeModules.walkTopDown()
+                .maxDepth(5)
+                .firstOrNull { it.isFile && it.absolutePath.endsWith("@deepseek-ai/$pkg/lib/index.js") }
+                ?: direct
+        }
+        val persistence = findDshModuleIndex("dsh-session-persistence-jsonl")
+        val localFs = findDshModuleIndex("dsh-fs-local")
         patchDshHardLinkPublication(
             file = persistence,
             importBefore = "import { link, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, truncate } from \"node:fs/promises\";",
@@ -1795,7 +1813,7 @@ class RuntimeInstaller(private val context: Context) {
         onProgress(RuntimeInstallProgress("Core tools ready", 0.35f))
     }
 
-    /** DNS for glibc binaries + the BASH_ENV hook that restores termux-exec for child processes. */
+    /** DNS + TLS root CAs for glibc binaries + BASH_ENV hook restoring termux-exec for child processes. */
     private fun writeTaizenSupportFiles() {
         val usr = TaizenPrefix.usrDir(context)
         val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -1803,12 +1821,42 @@ class RuntimeInstaller(private val context: Context) {
         val servers = dns.mapNotNull { it.hostAddress }.ifEmpty { listOf("8.8.8.8", "1.1.1.1") }
         val resolv = servers.joinToString("\n") { "nameserver $it" } + "\n"
         runCatching { File(usr, "etc/resolv.conf").apply { parentFile?.mkdirs() }.writeText(resolv) }
-        runCatching { File(usr, "glibc/etc/resolv.conf").takeIf { it.parentFile?.isDirectory == true }?.writeText(resolv) }
+        runCatching { File(usr, "glibc/etc/resolv.conf").apply { parentFile?.mkdirs() }.writeText(resolv) }
+        val certPem = File(usr, "etc/tls/cert.pem")
+        if (certPem.isFile) {
+            listOf(
+                File(usr, "glibc/etc/ssl/cert.pem"),
+                File(usr, "etc/ssl/cert.pem"),
+                File(usr, "etc/ssl/certs/ca-certificates.crt"),
+            ).forEach { dest ->
+                runCatching {
+                    dest.parentFile?.mkdirs()
+                    if (!dest.isFile || dest.length() == 0L) certPem.copyTo(dest, overwrite = true)
+                }
+            }
+        }
         runCatching {
-            File(usr, "etc/taizen-bash-env").writeText(
+            File(usr, "etc/taizen-bash-env").apply { parentFile?.mkdirs() }.writeText(
                 "[ -n \"\$TAIZEN_LD_PRELOAD\" ] && export LD_PRELOAD=\"\$TAIZEN_LD_PRELOAD\"\n",
             )
         }
+    }
+
+    private suspend fun ensureTaizenGrun(onProgress: suspend (RuntimeInstallProgress) -> Unit) {
+        val usr = TaizenPrefix.usrDir(context)
+        if (File(usr, "bin/grun").canExecute()) return
+        val sh = File("/system/bin/sh")
+        runGuestCommand(sh, "apt-get update -y", "apt update", 0.08f, 300_000L, onProgress, "Package index update failed")
+        runGuestCommand(
+            sh,
+            "apt-get install -y glibc glibc-runner",
+            "Install glibc-runner",
+            0.15f,
+            1_200_000L,
+            onProgress,
+            "Failed to install glibc-runner",
+        )
+        writeTaizenSupportFiles()
     }
 
     private suspend fun ensureTaizenClaude(onProgress: suspend (RuntimeInstallProgress) -> Unit) {
@@ -1820,6 +1868,7 @@ class RuntimeInstaller(private val context: Context) {
     /** Official linux-arm64 (glibc) Claude Code binary, started through Termux's glibc-runner (grun). */
     private suspend fun installTaizenClaude(version: String, onProgress: suspend (RuntimeInstallProgress) -> Unit) {
         TaizenRuntime.ensureLayout(context)
+        ensureTaizenGrun(onProgress)
         writeTaizenSupportFiles()
         val base = "https://downloads.claude.ai/claude-code-releases/$version"
         val checksum = JSONObject(fetchText("$base/manifest.json"))
@@ -1848,6 +1897,8 @@ class RuntimeInstaller(private val context: Context) {
             "#!$bin/sh\n" +
                 "export TAIZEN_LD_PRELOAD=\"\$LD_PRELOAD\"\n" +
                 "unset LD_PRELOAD\n" +
+                "export SSL_CERT_FILE=\"${TaizenPrefix.PREFIX}/etc/tls/cert.pem\"\n" +
+                "export SSL_CERT_DIR=\"${TaizenPrefix.PREFIX}/etc/tls/certs\"\n" +
                 "[ -x $bin/grun ] || { echo 'glibc-runner (grun) is missing: pkg install glibc-runner' >&2; exit 127; }\n" +
                 "exec $bin/grun ${TaizenPrefix.PREFIX}/lib/taizen/$nativeName \"\$@\"\n",
         )
@@ -1856,6 +1907,7 @@ class RuntimeInstaller(private val context: Context) {
 
     private suspend fun installTaizenAgyBinary(staged: File, destination: File, proot: File, version: String, verifyLabel: String) {
         TaizenRuntime.ensureLayout(context)
+        ensureTaizenGrun {}
         writeTaizenSupportFiles()
         val native = File(TaizenPrefix.usrDir(context), "lib/taizen/agy-native")
         native.parentFile?.mkdirs()
@@ -1880,33 +1932,55 @@ class RuntimeInstaller(private val context: Context) {
         check(isSupportedDshVersion(version)) { "DeepSeek Harness $version is not compatible with this build" }
         check(version.matches(Regex("[0-9A-Za-z.+-]+"))) { "Invalid DeepSeek Harness version" }
         TaizenRuntime.ensureLayout(context)
+        writeTaizenSupportFiles()
+        val usr = TaizenPrefix.usrDir(context)
         val sh = File("/system/bin/sh")
+        if (!File(usr, "bin/npm").exists() || !File(usr, "bin/node").canExecute()) {
+            runGuestCommand(sh, "apt-get update -y && apt-get install -y nodejs", "Install Node.js", 0.20f, 600_000L, onProgress, "Node.js installation failed")
+            writeTaizenSupportFiles()
+        }
         val d = '$'
+        val dshDir = File(usr, "lib/dsh")
+        dshDir.deleteRecursively()
+        dshDir.mkdirs()
+        File(usr, "tmp/npm-cache").mkdirs()
         runGuestCommand(
             proot = sh,
-            command = "set -e; dir=/usr/local/lib/dsh; rm -rf \"${d}dir\"; mkdir -p \"${d}dir\"; " +
-                "cd \"${d}dir\"; npm init -y >/dev/null; " +
-                "npm install --omit=dev --no-audit --no-fund @deepseek-ai/dsh@$version",
+            command = "set -e; export TMPDIR=\"${TaizenPrefix.PREFIX}/tmp\"; " +
+                "cd \"${TaizenPrefix.PREFIX}/lib/dsh\"; " +
+                "printf '{\"name\":\"taizen-dsh\",\"private\":true}\n' > package.json; " +
+                "npm install --omit=dev --no-audit --no-fund --install-strategy=hoisted " +
+                "--cache \"${TaizenPrefix.PREFIX}/tmp/npm-cache\" @deepseek-ai/dsh@$version",
             displayCommand = "npm install @deepseek-ai/dsh@$version",
             fraction = 0.45f,
             timeoutMs = 20 * 60 * 1_000L,
             onProgress = onProgress,
             failureMessage = str(R.string.rt_install_dsh_update_failed),
         )
-        applyDshAndroidCompatibility(File(rootfs, "usr/local/lib/dsh"), version)
-        // Launcher symlink + a shebang that does not depend on /usr/bin/env.
-        runGuestCommand(
-            proot = sh,
-            command = "set -e; dir=/usr/local/lib/dsh; entry=${d}(readlink -f \"${d}dir/node_modules/.bin/dsh\"); " +
-                "sed -i '1s|^#!.*node.*${d}|#!'\"${d}PREFIX/bin/node\"'|' \"${d}entry\"; " +
-                "mkdir -p /usr/local/bin; ln -sf \"${d}dir/node_modules/.bin/dsh\" /usr/local/bin/dsh",
-            displayCommand = "Link DeepSeek Harness launcher",
-            fraction = 0.8f,
-            timeoutMs = 60_000L,
-            onProgress = onProgress,
-            failureMessage = str(R.string.rt_install_dsh_update_failed),
+        applyDshAndroidCompatibility(dshDir, version)
+        val dshPkgDir = File(dshDir, "node_modules/@deepseek-ai/dsh")
+        val entryRel = runCatching {
+            val pkg = JSONObject(File(dshPkgDir, "package.json").readText())
+            when (val bin = pkg.opt("bin")) {
+                is String -> bin
+                is JSONObject -> bin.optString("dsh").ifBlank { bin.keys().asSequence().firstOrNull()?.let { bin.optString(it) }.orEmpty() }
+                else -> ""
+            }
+        }.getOrDefault("").ifBlank { "dist/cli.js" }
+        val entryFile = File(dshPkgDir, entryRel).takeIf { it.isFile }
+            ?: runCatching { File(dshDir, "node_modules/.bin/dsh").canonicalFile }.getOrNull()?.takeIf { it.isFile }
+            ?: error("DeepSeek Harness CLI entrypoint was not found after npm install")
+        Os.chmod(entryFile.absolutePath, 0b111101101)
+        val launcher = File(usr, "bin/dsh")
+        launcher.parentFile?.mkdirs()
+        if (launcher.exists() || java.nio.file.Files.isSymbolicLink(launcher.toPath())) launcher.delete()
+        launcher.writeText(
+            "#!${TaizenPrefix.BIN}/sh\n" +
+                "exec ${TaizenPrefix.BIN}/node \"${entryFile.absolutePath}\" \"${d}@\"\n",
         )
-        verifyGuest(sh, "/usr/local/bin/dsh --profile headless --help", str(R.string.rt_install_update_verify_failed, "DeepSeek Harness"))
+        Os.chmod(launcher.absolutePath, 0b111101101)
+        onProgress(RuntimeInstallProgress("Verifying DeepSeek Harness", 0.88f, indeterminate = true))
+        verifyGuest(sh, "${TaizenPrefix.BIN}/dsh --profile headless --help", str(R.string.rt_install_update_verify_failed, "DeepSeek Harness"))
         dshMarker.writeText(version)
         dshAndroidCompatibilityMarker.writeText(DSH_ANDROID_COMPATIBILITY_VERSION)
         onProgress(RuntimeInstallProgress("DeepSeek Harness ready", 1f))

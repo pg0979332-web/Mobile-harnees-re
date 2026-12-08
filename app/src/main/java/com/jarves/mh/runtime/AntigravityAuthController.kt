@@ -47,12 +47,21 @@ class AntigravityAuthController(
         }
     }
 
-    private fun officialCredentialFile() = File(
-        context.filesDir,
-        "runtime/ubuntu/root/.gemini/antigravity-cli/antigravity-oauth-token",
-    )
+    private fun officialCredentialFile(): File {
+        val home = if (com.jarves.mh.BuildConfig.USE_TAIZEN_RUNTIME) {
+            com.jarves.mh.terminal.TaizenPrefix.homeDir(context)
+        } else {
+            File(context.filesDir, "runtime/ubuntu/root")
+        }
+        return File(home, ".gemini/antigravity-cli/antigravity-oauth-token")
+    }
 
-    fun hasOfficialCredential(): Boolean = officialCredentialFile().isFile
+    fun hasOfficialCredential(): Boolean {
+        val token = officialCredentialFile()
+        if (token.isFile && token.length() > 0L) return true
+        val dir = token.parentFile ?: return false
+        return dir.isDirectory && dir.listFiles()?.any { it.isFile && it.length() > 0L } == true
+    }
 
     suspend fun beginLogin() = withContext(Dispatchers.IO) {
         if (process?.isAlive == true) return@withContext
@@ -129,10 +138,9 @@ class AntigravityAuthController(
                     handshakeReplies++
                     lastHandshakeReplyLength = output.length
                 }
-                if (handshakeReplies > 0 &&
-                    !loginMenuAdvanced &&
+                if (!loginMenuAdvanced &&
                     clean.contains("Select login method", true) &&
-                    clean.contains("> 1. Google OAuth", true) &&
+                    (clean.contains("> 1. Google OAuth", true) || clean.contains("Google OAuth", true)) &&
                     extractGoogleOAuthUrl(clean) == null
                 ) {
                     // agy's TUI (Ink) runs the PTY in raw mode. In raw mode
@@ -270,7 +278,14 @@ class AntigravityAuthController(
             }
             if (!codeSubmitted && mutableState.value.status == AntigravityAuthStatus.STARTING) {
                 val exit = running.waitFor()
-                error(str(R.string.rt_agy_closed_early, exit))
+                val tail = sanitizeTerminalOutput(output.toString()).trim().takeLast(240)
+                val baseMsg = str(R.string.rt_agy_closed_early, exit)
+                error(if (tail.isNotBlank()) "$baseMsg ($tail)" else baseMsg)
+            }
+            if (codeSubmitted && mutableState.value.status != AntigravityAuthStatus.SIGNED_IN && mutableState.value.status != AntigravityAuthStatus.ERROR) {
+                val exit = running.waitFor()
+                val tail = sanitizeTerminalOutput(output.toString()).trim().takeLast(240)
+                error(if (tail.isNotBlank()) "Sign-in closed (exit $exit): $tail" else str(R.string.rt_agy_closed_early, exit))
             }
         } catch (error: Throwable) {
             if (mutableState.value.status != AntigravityAuthStatus.SIGNED_IN) {
@@ -342,8 +357,9 @@ class AntigravityAuthController(
     }.getOrDefault(AntigravitySignInCheck.UNKNOWN)
 
     fun submitCode(code: String) {
-        val value = code.trim()
-        require(value.isNotBlank()) { str(R.string.rt_agy_paste_code) }
+        val raw = code.trim()
+        require(raw.isNotBlank()) { str(R.string.rt_agy_paste_code) }
+        val value = extractOAuthCodeInput(raw)
         val running = process ?: error(str(R.string.rt_agy_start_again))
         check(running.isAlive) { str(R.string.rt_agy_session_expired) }
         // agy's interactive editor runs the PTY in raw mode and treats CR+LF as
@@ -355,6 +371,16 @@ class AntigravityAuthController(
             status = AntigravityAuthStatus.COMPLETING,
             message = str(R.string.rt_agy_completing),
         )
+    }
+
+    private fun extractOAuthCodeInput(raw: String): String {
+        if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            runCatching { android.net.Uri.parse(raw).getQueryParameter("code") }
+                .getOrNull()
+                ?.takeIf(String::isNotBlank)
+                ?.let { return it.trim() }
+        }
+        return raw.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty().ifBlank { raw }
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {

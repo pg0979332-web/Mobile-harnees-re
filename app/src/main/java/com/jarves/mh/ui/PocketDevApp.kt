@@ -3731,15 +3731,7 @@ private fun ProjectsScreen(
                     }
                 },
                 title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Mobile Harness", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            "Terminal Coding Studio",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    Text("Mobile Harness", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 },
                 actions = {
                     IconButton(onClick = onSettings) {
@@ -5026,107 +5018,60 @@ private fun WorkspaceScreen(
     }
     GlassScaffold(
         topBar = {
-            Column(Modifier.fillMaxWidth()) {
-                StudioTopBar(
-                    showDivider = false,
-                    title = {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(
-                                state.activeProject?.name.orEmpty(),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = {},
-                                    onLongClick = {
-                                        Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
-                                    },
-                                ),
-                            )
-                            // Agent first so it always stays visible; a long chat title is cut with "…".
-                            Text(
-                                "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            StudioTopBar(
+                title = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            state.activeProject?.name.orEmpty(),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
+                                },
+                            ),
+                        )
+                        // Agent first so it always stays visible; a long chat title is cut with "…".
+                        Text(
+                            "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
+                actions = {
+                    if (isAndroidProject) {
+                        IconButton(
+                            onClick = { showAndroidBuild = true },
+                            enabled = !state.isRunning && !state.projectTerminalRunning,
+                        ) {
+                            if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android), tint = PocketGreen)
                         }
-                    },
-                    navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
-                    actions = {
-                        if (isAndroidProject) {
-                            IconButton(
-                                onClick = { showAndroidBuild = true },
-                                enabled = !state.isRunning && !state.projectTerminalRunning,
-                            ) {
-                                if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android), tint = PocketGreen)
-                            }
-                        }
-                        ProjectChatsButton(onClick = { showChats = true })
-                        if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+                    }
+                    ProjectChatsButton(onClick = { showChats = true })
+                    if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+                },
+            )
+        },
+        bottomBar = {
+            if (!keyboardVisible) {
+                val wsTabs = WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }
+                GlassBottomBar(
+                    tabs = wsTabs.map { GlassTab(label = stringResource(it.labelRes), icon = it.icon) },
+                    selectedIndex = wsTabs.indexOf(selectedTab).coerceAtLeast(0),
+                    onTabSelected = { index ->
+                        val tab = wsTabs[index]
+                        selectedTab = tab
+                        if (tab == WorkspaceTab.FILES) onRefreshFiles()
+                        if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
                     },
                 )
-                // VS Code / Terminal-style panel tab bar (CHAT | FILES | TERMINAL | PREVIEW)
-                val wsTabs = WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            wsTabs.forEach { tab ->
-                                val isSel = tab == selectedTab
-                                Column(
-                                    modifier = Modifier
-                                        .clickable {
-                                            selectedTab = tab
-                                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
-                                        }
-                                        .padding(horizontal = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = tab.icon,
-                                            contentDescription = null,
-                                            tint = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(tab.labelRes).uppercase(),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                            letterSpacing = 0.6.sp,
-                                            color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Box(
-                                        Modifier
-                                            .width(if (isSel) 38.dp else 0.dp)
-                                            .height(2.dp)
-                                            .background(
-                                                if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                    }
-                }
             }
         },
     ) { padding ->
@@ -6733,71 +6678,33 @@ private fun ChatTab(
             ) {
                 if (messages.size <= 1 && !isRunning) {
                     item(key = "chat-cockpit-hero") {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(vertical = 18.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                            ClaudePixelMascot(
+                                size = 46.dp,
+                                color = ClaudeCoral,
+                                eyeColor = MaterialTheme.colorScheme.background,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(agentKind.titleRes()),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "~/workspace/$workspaceName>",
+                                    text = if (providerLabel.isNotBlank()) "$providerLabel · ~/workspace/$workspaceName" else "~/workspace/$workspaceName",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    text = when (agentKind) {
-                                        AgentKind.CLAUDE_CODE -> "claude"
-                                        AgentKind.DEEPSEEK_HARNESS -> "dsh"
-                                        AgentKind.ANTIGRAVITY -> "agy"
-                                    },
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFDCDCAA),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                ClaudePixelMascot(
-                                    size = 48.dp,
-                                    color = ClaudeCoral,
-                                    eyeColor = MaterialTheme.colorScheme.background,
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = stringResource(agentKind.titleRes()),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = if (providerLabel.isNotBlank()) providerLabel else "Native Termux Runtime",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = "~/workspace/$workspaceName",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                    )
-                                }
                             }
                         }
                     }
