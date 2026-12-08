@@ -28,7 +28,7 @@ data class PrivilegedCommandResult(
 
 /**
  * Detects and bridges Shizuku (ADB-level uid=2000/0) and Root (`su`) device access
- * for both the Android IDE UI and coding agents running in Termux.
+ * for both the Mobile Harness UI and coding agents running in Termux.
  */
 object DeviceAccessManager {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"

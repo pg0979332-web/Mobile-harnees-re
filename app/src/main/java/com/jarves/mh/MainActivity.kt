@@ -3,11 +3,13 @@ package com.jarves.mh
 import android.content.Context
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.content.ComponentCallbacks2
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -66,6 +68,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         requestWorkspaceAccessOnce()
+        com.jarves.mh.runtime.RuntimeExecutionService.ensureNotificationChannels(this)
+        requestNotificationPermissionIfNeeded()
         setContent {
             LaunchedEffect(Unit) {
                 delay(CrashGuard.HEALTHY_AFTER_MILLIS)
@@ -112,11 +116,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("workspace_access", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notif_asked", false)) return
+        prefs.edit().putBoolean("notif_asked", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isForeground = true
+    }
+
+    override fun onStop() {
+        isForeground = false
+        super.onStop()
+    }
+
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!inRecovery && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             mainViewModel.releaseMemoryCaches()
         }
+    }
+
+    companion object {
+        @Volatile
+        var isForeground: Boolean = false
+            private set
     }
 }

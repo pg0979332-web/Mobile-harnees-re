@@ -93,3 +93,27 @@ Also fixed: CMake `_PATH_TMP` and install scripts now use `com.taizen`.
 - Live Preview Browser & Motion: rebuilt `PreviewTab` in `PocketDevApp.kt` with Back/Forward/Reload controls, pill URL bar with live dot, Clear & Copy URL buttons, animated Mobile (`390.dp`) vs Full-Width viewport toggle, and `StudioGradientHero` quick-port chips (`:3000`, `:5173`, `:8080`, `:4200`); updated `MotionKit.kt` (`StaggeredEnter`, `ShimmerBox`) to honor `UiPrefs.reduceAnimation`.
 - Shizuku & Root Access (`dev.rikka.shizuku:api` + `provider:13.1.5`): added `DeviceAccessManager.kt`, `MainViewModel` permission listener & probe actions, `SettingsScreenModern` `Shizuku & Root Access` card (with live `PulseDot`, permission grant/launch, live `id` probe output, and `Allow Agents & Terminal` toggle), and `RuntimeInstaller` env exposure (`MH_PRIVILEGED_TOOLS`, `MH_SU_BIN`, `MH_SHIZUKU_READY`).
 - Motion & Launcher Polish: aligned `ic_launcher*.xml` to the terracotta/obsidian/mint `Android IDE` `</>` emblem, updated `GlassBottomBar` with spring icon scaling, updated `MotionKit.pressScale` to honor `reduceAnimation`, and added animated borders/transitions on `SettingsAccordion`.
+
+# Phase 6: DeepSeek + Antigravity install natively (was: "not available in the Termux runtime yet")
+- `RuntimeInstaller.installTaizenDsh`: `npm install @deepseek-ai/dsh@DSH_VERSION` into `$PREFIX/lib/dsh`, Android hard-link patch, launcher symlink
+  `$PREFIX/bin/dsh`, shebang rewritten to `$PREFIX/bin/node` (no /usr/bin/env), verify `dsh --profile headless --help`.
+- `installTaizenAgyBinary`: official linux-arm64 binary stored as `$PREFIX/lib/taizen/agy-native` + `grun` wrapper at `~/.local/bin/agy`.
+- `writeTaizenGrunWrapper` is shared by Claude Code and Antigravity.
+- If an install still fails, the error text now comes from the real failing step (apt / npm / grun). Send it for the next fix.
+
+# Phase 7: Shizuku binder provider
+- Manifest: added `rikka.shizuku.ShizukuProvider` (authority `${applicationId}.shizuku`). Without it the Shizuku manager could not
+  deliver its binder: the app never showed up in Shizuku's authorized list and `Shizuku.pingBinder()` was always false.
+- Where to find it: Settings -> "Shizuku & Root Access" (status, Grant Shizuku, Open Shizuku, Probe).
+
+# Phase 8: Terminal banner removed + `taizen-style` picker
+- Default is now a plain minimal prompt (no ASCII logo). Run `taizen-style` in the terminal to preview 6 styles
+  (minimal, classic, arrow, twoline, small-logo, big-logo) and `taizen-style <number|name>` to choose; the choice is saved in `~/.taizen_style`.
+- `~/.bashrc` is managed by the app (`TaizenBootstrap.refreshShellRc`, runs when a terminal session is created) and is only overwritten when it still
+  starts with `# Taizen terminal`. Put personal tweaks in `~/.bashrc.local`.
+
+# Phase 9: Claude Terminal Style UI, Mobile Harness Rename & Instant Background Notifications
+- Merged `mobile-harness-re-terminal-style.zip` (DSH & Antigravity native Termux support, `ShizukuProvider` in manifest, `taizen-style` prompt picker + managed `~/.bashrc` sync).
+- App Name -> **Mobile Harness**: restored `app_name` to `Mobile Harness` across all 7 `values*/strings.xml` locales and updated UI/report/notification strings (`PocketDevApp.kt`, `SettingsScreenModern.kt`, `RecoveryScreen.kt`, `CrashGuard.kt`, `DeviceAccessManager.kt`, `MainViewModel.kt`, `UiPrefs.kt`, `Theme.kt`).
+- Claude Terminal UI Style: added `StudioPreset.TERMINAL` (`#181818` VS Code carbon canvas + `#D97757` terracotta mascot accent + `#4EC9B0` mint plan/mode accent) as default preset; added `ClaudePixelMascot` pixel-art Canvas sprite in `ClaudeActivityUi.kt`; rebuilt `ProjectWorkspace` tab strip into a VS Code-style `CHAT | FILES | TERMINAL | PREVIEW` panel bar and styled `ChatTab` hero + composer with hairline dividers, `>` prompt chevron, pixel mascot header, and monospace status bar; updated `TaizenTerminalScreen.kt` colors to match.
+- Fast Background Notifications on Back: added `BackHandler` in `RootScreenHost` (`moveTaskToBack(true)`) so pressing Back never kills `MainActivity`/`MainViewModel`; upgraded `RuntimeExecutionService` result channel `task-results-v2` to `IMPORTANCE_HIGH` + `PRIORITY_HIGH` + `DEFAULT_ALL`; added direct `notifyTaskResultNow(...)` across `ClaudeRuntimeBridge`, `DshRuntimeBridge`, `AntigravityRuntimeBridge`, and background terminal finishes; added `MainActivity.isForeground` tracking and `POST_NOTIFICATIONS` runtime check.

@@ -282,6 +282,7 @@ import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.network.GitHubRepository
 import androidx.compose.ui.graphics.Brush
 import com.jarves.mh.ui.components.ClaudeCoral
+import com.jarves.mh.ui.components.ClaudePixelMascot
 import com.jarves.mh.ui.components.ClaudeStarburst
 import com.jarves.mh.ui.components.ClaudeTimelineDisclosure
 import com.jarves.mh.ui.components.StudioActionRow
@@ -664,7 +665,7 @@ private fun InitialLanguageSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Android IDE", fontWeight = FontWeight.Bold)
+                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -956,7 +957,7 @@ private fun BackgroundTaskSetupScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Android IDE", fontWeight = FontWeight.Bold)
+                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -1232,7 +1233,7 @@ private fun RuntimeSetupPromptScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Android IDE", fontWeight = FontWeight.Bold)
+                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
                     }
                 },
                 navigationIcon = {
@@ -2440,7 +2441,7 @@ private fun StartupErrorScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(compact = true)
                         Spacer(Modifier.width(9.dp))
-                        Text("Android IDE", fontWeight = FontWeight.Bold)
+                        Text("Mobile Harness", fontWeight = FontWeight.Bold)
                     }
                 },
                 actions = {
@@ -2530,6 +2531,14 @@ private fun RootScreenHost(
 
     if (state.showWhatsNew) {
         WhatsNewDialog(onDismiss = viewModel::dismissWhatsNew)
+    }
+    val rootContext = LocalContext.current
+    BackHandler(enabled = !showQuickTerminal) {
+        if (screen != RootScreen.PROJECTS) {
+            screen = RootScreen.PROJECTS
+        } else {
+            (rootContext as? android.app.Activity)?.moveTaskToBack(true)
+        }
     }
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val terminalLines by viewModel.terminalLines.collectAsStateWithLifecycle()
@@ -3723,9 +3732,9 @@ private fun ProjectsScreen(
                 },
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Android IDE", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Mobile Harness", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(
-                            "Mobile Coding Studio",
+                            "Terminal Coding Studio",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
@@ -3965,7 +3974,7 @@ private fun ProjectsScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Android IDE ${update.versionName}", fontWeight = FontWeight.Bold)
+                                Text("Mobile Harness ${update.versionName}", fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.ws_update_ready), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(stringResource(R.string.ws_update), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -5017,60 +5026,107 @@ private fun WorkspaceScreen(
     }
     GlassScaffold(
         topBar = {
-            StudioTopBar(
-                title = {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            state.activeProject?.name.orEmpty(),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
-                                },
-                            ),
-                        )
-                        // Agent first so it always stays visible; a long chat title is cut with "…".
-                        Text(
-                            "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
-                actions = {
-                    if (isAndroidProject) {
-                        IconButton(
-                            onClick = { showAndroidBuild = true },
-                            enabled = !state.isRunning && !state.projectTerminalRunning,
-                        ) {
-                            if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android), tint = PocketGreen)
+            Column(Modifier.fillMaxWidth()) {
+                StudioTopBar(
+                    showDivider = false,
+                    title = {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                state.activeProject?.name.orEmpty(),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClick = {
+                                        Toast.makeText(context, state.activeProject?.name.orEmpty(), Toast.LENGTH_LONG).show()
+                                    },
+                                ),
+                            )
+                            // Agent first so it always stays visible; a long chat title is cut with "…".
+                            Text(
+                                "${if (state.agentKind == AgentKind.ANTIGRAVITY) state.agentKind.localizedTitle() else state.provider.kind.localizedTitle()} · ${activeChat?.localizedTitle() ?: stringResource(R.string.tab_chat)}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                    }
-                    ProjectChatsButton(onClick = { showChats = true })
-                    if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-                },
-            )
-        },
-        bottomBar = {
-            if (!keyboardVisible) {
-                val wsTabs = WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }
-                GlassBottomBar(
-                    tabs = wsTabs.map { GlassTab(label = stringResource(it.labelRes), icon = it.icon) },
-                    selectedIndex = wsTabs.indexOf(selectedTab).coerceAtLeast(0),
-                    onTabSelected = { index ->
-                        val tab = wsTabs[index]
-                        selectedTab = tab
-                        if (tab == WorkspaceTab.FILES) onRefreshFiles()
-                        if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
+                    },
+                    navigationIcon = { IconButton(onClick = requestBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_projects)) } },
+                    actions = {
+                        if (isAndroidProject) {
+                            IconButton(
+                                onClick = { showAndroidBuild = true },
+                                enabled = !state.isRunning && !state.projectTerminalRunning,
+                            ) {
+                                if (state.androidBuildRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                else Icon(Icons.Default.PlayArrow, stringResource(R.string.ws_build_run_android), tint = PocketGreen)
+                            }
+                        }
+                        ProjectChatsButton(onClick = { showChats = true })
+                        if (state.isRunning) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
                     },
                 )
+                // VS Code / Terminal-style panel tab bar (CHAT | FILES | TERMINAL | PREVIEW)
+                val wsTabs = WorkspaceTab.entries.filter { it != WorkspaceTab.CHANGES }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            wsTabs.forEach { tab ->
+                                val isSel = tab == selectedTab
+                                Column(
+                                    modifier = Modifier
+                                        .clickable {
+                                            selectedTab = tab
+                                            if (tab == WorkspaceTab.FILES) onRefreshFiles()
+                                            if (tab == WorkspaceTab.TERMINAL) onTerminalOpened()
+                                        }
+                                        .padding(horizontal = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = null,
+                                            tint = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(tab.labelRes).uppercase(),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            letterSpacing = 0.6.sp,
+                                            color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .width(if (isSel) 38.dp else 0.dp)
+                                            .height(2.dp)
+                                            .background(
+                                                if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    }
+                }
             }
         },
     ) { padding ->
@@ -5095,6 +5151,8 @@ private fun WorkspaceScreen(
                     thinkingActive = state.liveThinking,
                     agentKind = state.agentKind,
                     pendingAttachments = state.pendingAttachments,
+                    workspaceName = state.activeProject?.name ?: "workspace",
+                    providerLabel = state.provider.kind.localizedTitle(),
                     selectedSkill = selectedSkill,
                     skillProjectId = state.activeProject?.id,
                     onSelectSkill = onSelectSkill,
@@ -6647,6 +6705,8 @@ private fun ChatTab(
     readOnly: Boolean = false,
     readOnlyBlocked: Boolean = false,
     onContinueHere: () -> Unit = {},
+    workspaceName: String = "workspace",
+    providerLabel: String = "",
 ) {
     val view = LocalView.current
     // Keep the screen on while the selected agent is working in this chat. Released automatically
@@ -6676,36 +6736,66 @@ private fun ChatTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 22.dp, horizontal = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            ClaudeStarburst(
-                                size = 44.dp,
-                                color = ClaudeCoral,
-                                animate = false,
-                            )
-                            Text(
-                                text = "Back at it · ${stringResource(agentKind.titleRes())}",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    PulseDot(color = PocketGreen, active = true, size = 6.dp)
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                )
+                                Text(
+                                    text = "~/workspace/$workspaceName>",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = when (agentKind) {
+                                        AgentKind.CLAUDE_CODE -> "claude"
+                                        AgentKind.DEEPSEEK_HARNESS -> "dsh"
+                                        AgentKind.ANTIGRAVITY -> "agy"
+                                    },
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFDCDCAA),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                ClaudePixelMascot(
+                                    size = 48.dp,
+                                    color = ClaudeCoral,
+                                    eyeColor = MaterialTheme.colorScheme.background,
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "AI Coding Cockpit · Ready",
-                                        fontSize = 11.5.sp,
+                                        text = stringResource(agentKind.titleRes()),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = if (providerLabel.isNotBlank()) providerLabel else "Native Termux Runtime",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "~/workspace/$workspaceName",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                     )
                                 }
                             }
@@ -6897,31 +6987,36 @@ private fun ChatTab(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (canSend) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f))
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
+                        Text(
+                            text = "❯",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp, end = 8.dp),
+                        )
                         BasicTextField(
                             value = prompt,
                             onValueChange = { prompt = it },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 2.dp)
-                                .heightIn(min = 24.dp, max = 140.dp),
+                                .weight(1f)
+                                .heightIn(min = 26.dp, max = 140.dp),
                             textStyle = TextStyle(
                                 color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 15.5.sp,
+                                fontSize = 15.sp,
                                 lineHeight = 21.sp,
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -6932,143 +7027,140 @@ private fun ChatTab(
                                         Text(
                                             text = stringResource(R.string.chat_message_agent, stringResource(agentKind.titleRes())),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 15.5.sp,
+                                            fontSize = 15.sp,
                                         )
                                     }
                                     innerTextField()
                                 }
                             },
                         )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            var attachMenuOpen by remember { mutableStateOf(false) }
-                            Box {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clickable(enabled = pendingAttachments.size < 5) { attachMenuOpen = true },
-                                    shape = CircleShape,
-                                    color = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = stringResource(R.string.chat_attach_files),
-                                            modifier = Modifier.size(19.dp),
-                                            tint = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = attachMenuOpen,
-                                    onDismissRequest = { attachMenuOpen = false },
-                                    shape = RoundedCornerShape(18.dp),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_take_photo), fontWeight = FontWeight.Medium) },
-                                        leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = MaterialTheme.colorScheme.onSurface) },
-                                        onClick = { attachMenuOpen = false; onTakePhoto() },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Photos & Media", fontWeight = FontWeight.Medium) },
-                                        leadingIcon = { Icon(Icons.Default.Image, null, tint = MaterialTheme.colorScheme.onSurface) },
-                                        onClick = { attachMenuOpen = false; onAttach() },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_choose_files), fontWeight = FontWeight.Medium) },
-                                        leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = MaterialTheme.colorScheme.onSurface) },
-                                        onClick = { attachMenuOpen = false; onAttach() },
-                                    )
-                                    if (skillProjectId != null) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(vertical = 4.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Skills (/)", fontWeight = FontWeight.Medium) },
-                                            leadingIcon = { Icon(Icons.Default.AutoAwesome, null, tint = ClaudeCoral) },
-                                            onClick = { attachMenuOpen = false; prompt = "/" },
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.width(8.dp))
-
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        var attachMenuOpen by remember { mutableStateOf(false) }
+                        Box {
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clickable(enabled = pendingAttachments.size < 5) { attachMenuOpen = true },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    ClaudeStarburst(size = 13.dp, color = ClaudeCoral, animate = isRunning)
-                                    Text(
-                                        text = stringResource(agentKind.titleRes()),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.chat_attach_files),
+                                        modifier = Modifier.size(17.dp),
+                                        tint = if (pendingAttachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-
-                            Spacer(Modifier.weight(1f))
-
-                            if (isRunning) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .background(
-                                            color = MaterialTheme.colorScheme.error,
-                                            shape = CircleShape,
-                                        )
-                                        .clickable(onClick = onStop),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Stop,
-                                        contentDescription = stringResource(R.string.ws_stop_ai_task),
-                                        tint = MaterialTheme.colorScheme.onError,
-                                        modifier = Modifier.size(18.dp),
+                            DropdownMenu(
+                                expanded = attachMenuOpen,
+                                onDismissRequest = { attachMenuOpen = false },
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_take_photo), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = { attachMenuOpen = false; onTakePhoto() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Photos & Media", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.Image, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = { attachMenuOpen = false; onAttach() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_choose_files), fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.AttachFile, null, tint = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = { attachMenuOpen = false; onAttach() },
+                                )
+                                if (skillProjectId != null) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Skills (/)", fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { Icon(Icons.Default.AutoAwesome, null, tint = ClaudeCoral) },
+                                        onClick = { attachMenuOpen = false; prompt = "/" },
                                     )
                                 }
-                                if (canSend) Spacer(Modifier.width(8.dp))
                             }
-                            if (!isRunning || canSend) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .background(
-                                            color = if (canSend) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = CircleShape,
-                                        )
-                                        .clickable(
-                                            enabled = canSend,
-                                            onClick = {
-                                                if (canSend) {
-                                                    onSend(prompt, selectedSkill)
-                                                    prompt = ""
-                                                    onClearSkill()
-                                                }
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowUpward,
-                                        contentDescription = stringResource(R.string.chat_send),
-                                        tint = if (canSend) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                        modifier = Modifier.size(18.dp),
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "$workspaceName | ${if (providerLabel.isNotBlank()) providerLabel else stringResource(agentKind.titleRes())}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (isRunning) "|| running task…" else "|| ready · ${stringResource(agentKind.titleRes())}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = if (isRunning) ClaudeCoral else MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        if (isRunning) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.error,
+                                        shape = RoundedCornerShape(9.dp),
                                     )
-                                }
+                                    .clickable(onClick = onStop),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Stop,
+                                    contentDescription = stringResource(R.string.ws_stop_ai_task),
+                                    tint = MaterialTheme.colorScheme.onError,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                            if (canSend) Spacer(Modifier.width(8.dp))
+                        }
+                        if (!isRunning || canSend) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .background(
+                                        color = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                                        shape = RoundedCornerShape(9.dp),
+                                    )
+                                    .clickable(
+                                        enabled = canSend,
+                                        onClick = {
+                                            if (canSend) {
+                                                onSend(prompt, selectedSkill)
+                                                prompt = ""
+                                                onClearSkill()
+                                            }
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ArrowUpward,
+                                    contentDescription = stringResource(R.string.chat_send),
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.size(17.dp),
+                                )
                             }
                         }
                     }

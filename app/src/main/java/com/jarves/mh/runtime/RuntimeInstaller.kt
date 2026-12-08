@@ -528,6 +528,11 @@ class RuntimeInstaller(private val context: Context) {
             }
             Os.chmod(staged.absolutePath, 0b111101101)
             val verifyLabel = str(R.string.rt_install_update_verify_failed, "Antigravity CLI")
+            if (taizen) {
+                installTaizenAgyBinary(staged, destination, proot, version, verifyLabel)
+                archive.delete()
+                return
+            }
             val stagedGuestPath = "${AGY_GUEST_PATH.substringBeforeLast('/')}/${staged.name}"
             val reportedVersion = verifyGuest(proot, "$stagedGuestPath --version", verifyLabel)
             check(reportedVersion.lineSequence().any { it.trim() == version }) { verifyLabel }
@@ -653,7 +658,6 @@ class RuntimeInstaller(private val context: Context) {
         fraction: Float,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
-        if (taizen) throw IllegalStateException(taizenUnsupported("Antigravity CLI"))
         updateAgy(InstalledRuntime(proot, rootfs), AGY_MINIMUM_VERSION) { progress ->
             onProgress(progress.copy(
                 fraction = fraction + progress.fraction * (0.995f - fraction),
@@ -666,7 +670,7 @@ class RuntimeInstaller(private val context: Context) {
         fraction: Float,
         onProgress: suspend (RuntimeInstallProgress) -> Unit,
     ) {
-        if (taizen) throw IllegalStateException(taizenUnsupported("DeepSeek Harness"))
+        if (taizen) return ensureTaizenDsh(onProgress)
         if (isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)) {
             ensureDshAndroidCompatibility()
             return
@@ -1831,7 +1835,13 @@ class RuntimeInstaller(private val context: Context) {
         downloaded.copyTo(native, overwrite = true)
         downloaded.delete()
         Os.chmod(native.absolutePath, 0b111101101)
-        val wrapper = File(rootfs, CLAUDE_GUEST_PATH.removePrefix("/"))
+        writeTaizenGrunWrapper(File(rootfs, CLAUDE_GUEST_PATH.removePrefix("/")), "claude-native")
+        verifyGuest(File("/system/bin/sh"), "$CLAUDE_GUEST_PATH --version", str(R.string.rt_install_verify_failed, "Claude Code"))
+        claudeMarker.writeText(version)
+    }
+
+    /** Writes a shell wrapper that starts a glibc binary through Termux's glibc-runner (grun). */
+    private fun writeTaizenGrunWrapper(wrapper: File, nativeName: String) {
         wrapper.parentFile?.mkdirs()
         val bin = TaizenPrefix.BIN
         wrapper.writeText(
@@ -1839,11 +1849,67 @@ class RuntimeInstaller(private val context: Context) {
                 "export TAIZEN_LD_PRELOAD=\"\$LD_PRELOAD\"\n" +
                 "unset LD_PRELOAD\n" +
                 "[ -x $bin/grun ] || { echo 'glibc-runner (grun) is missing: pkg install glibc-runner' >&2; exit 127; }\n" +
-                "exec $bin/grun ${TaizenPrefix.PREFIX}/lib/taizen/claude-native \"\$@\"\n",
+                "exec $bin/grun ${TaizenPrefix.PREFIX}/lib/taizen/$nativeName \"\$@\"\n",
         )
         Os.chmod(wrapper.absolutePath, 0b111101101)
-        verifyGuest(File("/system/bin/sh"), "$CLAUDE_GUEST_PATH --version", str(R.string.rt_install_verify_failed, "Claude Code"))
-        claudeMarker.writeText(version)
+    }
+
+    private suspend fun installTaizenAgyBinary(staged: File, destination: File, proot: File, version: String, verifyLabel: String) {
+        TaizenRuntime.ensureLayout(context)
+        writeTaizenSupportFiles()
+        val native = File(TaizenPrefix.usrDir(context), "lib/taizen/agy-native")
+        native.parentFile?.mkdirs()
+        staged.copyTo(native, overwrite = true)
+        Os.chmod(native.absolutePath, 0b111101101)
+        writeTaizenGrunWrapper(destination, "agy-native")
+        val reported = verifyGuest(proot, "$AGY_GUEST_PATH --version", verifyLabel)
+        check(reported.lineSequence().any { it.trim() == version }) { verifyLabel }
+        agyMarker.writeText(version)
+    }
+
+    private suspend fun ensureTaizenDsh(onProgress: suspend (RuntimeInstallProgress) -> Unit) {
+        if (isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)) {
+            ensureDshAndroidCompatibility()
+            return
+        }
+        installTaizenDsh(DSH_VERSION, onProgress)
+    }
+
+    /** DeepSeek Harness is a plain npm package: install it with Termux's node/npm. */
+    private suspend fun installTaizenDsh(version: String, onProgress: suspend (RuntimeInstallProgress) -> Unit) {
+        check(isSupportedDshVersion(version)) { "DeepSeek Harness $version is not compatible with this build" }
+        check(version.matches(Regex("[0-9A-Za-z.+-]+"))) { "Invalid DeepSeek Harness version" }
+        TaizenRuntime.ensureLayout(context)
+        val sh = File("/system/bin/sh")
+        val d = '$'
+        runGuestCommand(
+            proot = sh,
+            command = "set -e; dir=/usr/local/lib/dsh; rm -rf \"${d}dir\"; mkdir -p \"${d}dir\"; " +
+                "cd \"${d}dir\"; npm init -y >/dev/null; " +
+                "npm install --omit=dev --no-audit --no-fund @deepseek-ai/dsh@$version",
+            displayCommand = "npm install @deepseek-ai/dsh@$version",
+            fraction = 0.45f,
+            timeoutMs = 20 * 60 * 1_000L,
+            onProgress = onProgress,
+            failureMessage = str(R.string.rt_install_dsh_update_failed),
+        )
+        applyDshAndroidCompatibility(File(rootfs, "usr/local/lib/dsh"), version)
+        // Launcher symlink + a shebang that does not depend on /usr/bin/env.
+        runGuestCommand(
+            proot = sh,
+            command = "set -e; dir=/usr/local/lib/dsh; entry=${d}(readlink -f \"${d}dir/node_modules/.bin/dsh\"); " +
+                "sed -i '1s|^#!.*node.*${d}|#!'\"${d}PREFIX/bin/node\"'|' \"${d}entry\"; " +
+                "mkdir -p /usr/local/bin; ln -sf \"${d}dir/node_modules/.bin/dsh\" /usr/local/bin/dsh",
+            displayCommand = "Link DeepSeek Harness launcher",
+            fraction = 0.8f,
+            timeoutMs = 60_000L,
+            onProgress = onProgress,
+            failureMessage = str(R.string.rt_install_dsh_update_failed),
+        )
+        verifyGuest(sh, "/usr/local/bin/dsh --profile headless --help", str(R.string.rt_install_update_verify_failed, "DeepSeek Harness"))
+        dshMarker.writeText(version)
+        dshAndroidCompatibilityMarker.writeText(DSH_ANDROID_COMPATIBILITY_VERSION)
+        onProgress(RuntimeInstallProgress("DeepSeek Harness ready", 1f))
     }
 
     private fun processTaizen(

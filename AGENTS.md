@@ -54,7 +54,7 @@ If a workflow fails, ask the owner to paste the failed step's log, fix the cause
 3. Agent run: `claude --version` works through `grun`; if not, `apt install glibc-runner` and check the wrapper at `$PREFIX/bin/claude`.
 4. Workspace folder appears in `/storage/emulated/0/mobile-harness-re/workspace/`.
 
-**Not supported yet in the Termux runtime:** DeepSeek Harness, Antigravity (need glibc-runner wiring), on-device Android/Gradle builds (→ use cloud build), REA npm path (mapped, unverified).
+**Agents in the Termux runtime:** Claude Code (glibc binary via `grun`), DeepSeek Harness (`npm i @deepseek-ai/dsh`), Antigravity (glibc binary via `grun`) are wired but UNVERIFIED on a device. Still unsupported: on-device Android/Gradle builds (use the cloud build).
 
 ## TODO (priority order)
 1. **Fix whatever the first CI build / phone test breaks** (compile errors, bootstrap/apt path issues).

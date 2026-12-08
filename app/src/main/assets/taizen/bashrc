@@ -1,4 +1,4 @@
-# Taizen terminal — interactive shell setup (copied to ~/.bashrc on install)
+# Taizen terminal — interactive shell setup (managed file, v2). Put your own tweaks in ~/.bashrc.local
 export WS=/storage/emulated/0/mobile-harness-re/workspace
 export EDITOR=${EDITOR:-nano}
 alias ls='ls --color=auto'
@@ -6,14 +6,72 @@ alias ll='ls -lah --color=auto'
 alias ..='cd ..'
 alias gs='git status -sb'
 alias ws='cd "$WS"'
-PS1='\[\e[1;32m\]\w\[\e[0m\] \[\e[1;36m\]❯\[\e[0m\] '
 
-if [ -z "$TAIZEN_BANNER_SHOWN" ]; then
-  export TAIZEN_BANNER_SHOWN=1
+# ── prompt styles: run `taizen-style` to preview, `taizen-style <number|name>` to choose ──
+__taizen_banner_big() {
   printf '\e[38;5;49m  _____     _\e[0m\n'
   printf '\e[38;5;44m |_   _|_ _(_)_______ _ __\e[0m\n'
   printf '\e[38;5;39m   | |/ _` | |_  / _ \\ '"'"'_ \\\e[0m\n'
   printf '\e[38;5;75m   | | (_| | |/ /  __/ | | |\e[0m\n'
-  printf '\e[38;5;111m   |_|\\__,_|_/___\\___|_| |_|\e[0m\n'
-  printf '\e[2m  mobile harness · re-advanced\e[0m\n\n'
+  printf '\e[38;5;111m   |_|\\__,_|_/___\\___|_| |_|\e[0m\n\n'
+}
+
+__taizen_apply() {
+  local style="$1" show="$2"
+  export TAIZEN_STYLE="$style"
+  case "$style" in
+    classic)
+      PS1='\[\e[1;32m\]\u@taizen\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ ' ;;
+    arrow)
+      PS1='\[\e[1;32m\]\w\[\e[0m\] \[\e[1;36m\]❯\[\e[0m\] ' ;;
+    twoline)
+      PS1='\[\e[1;36m\]┌─[\[\e[1;32m\]\w\[\e[1;36m\]]\n└─❯\[\e[0m\] ' ;;
+    small-logo)
+      PS1='\[\e[1;32m\]\w\[\e[0m\] \[\e[1;36m\]❯\[\e[0m\] '
+      [ "$show" = 1 ] && printf '\e[1;36m◆ taizen\e[0m \e[2m· mobile harness\e[0m\n' ;;
+    big-logo)
+      PS1='\[\e[1;32m\]\w\[\e[0m\] \[\e[1;36m\]❯\[\e[0m\] '
+      [ "$show" = 1 ] && __taizen_banner_big ;;
+    *)
+      export TAIZEN_STYLE=minimal
+      PS1='\[\e[1;32m\]\w\[\e[0m\] \$ ' ;;
+  esac
+}
+
+taizen-style() {
+  local want="$1"
+  if [ -z "$want" ] || [ "$want" = list ]; then
+    printf '\e[1mTaizen terminal styles\e[0m  (choose: taizen-style <number|name>)\n\n'
+    printf ' 1) minimal      \e[1;32m~/proj\e[0m $\n'
+    printf ' 2) classic      \e[1;32mu0_a123@taizen\e[0m:\e[1;34m~/proj\e[0m$\n'
+    printf ' 3) arrow        \e[1;32m~/proj\e[0m \e[1;36m❯\e[0m\n'
+    printf ' 4) twoline      \e[1;36m┌─[\e[1;32m~/proj\e[1;36m]\e[0m\n                 \e[1;36m└─❯\e[0m\n'
+    printf ' 5) small-logo   \e[1;36m◆ taizen\e[0m \e[2m· mobile harness\e[0m  + arrow prompt\n'
+    printf ' 6) big-logo     ASCII logo banner + arrow prompt\n'
+    printf '\n current: %s\n' "${TAIZEN_STYLE:-minimal}"
+    return 0
+  fi
+  case "$want" in
+    1|minimal) want=minimal ;;
+    2|classic) want=classic ;;
+    3|arrow) want=arrow ;;
+    4|twoline) want=twoline ;;
+    5|small-logo) want=small-logo ;;
+    6|big-logo) want=big-logo ;;
+    *) echo "unknown style: $want (run: taizen-style)"; return 1 ;;
+  esac
+  printf '%s\n' "$want" > "$HOME/.taizen_style"
+  __taizen_apply "$want" 1
+}
+
+# Default = minimal (no banner). Logo styles print only in the first shell of a session.
+__taizen_saved="$(cat "$HOME/.taizen_style" 2>/dev/null)"
+if [ -z "$TAIZEN_BANNER_SHOWN" ]; then
+  export TAIZEN_BANNER_SHOWN=1
+  __taizen_apply "${__taizen_saved:-minimal}" 1
+else
+  __taizen_apply "${__taizen_saved:-minimal}" 0
 fi
+unset __taizen_saved
+
+[ -f "$HOME/.bashrc.local" ] && . "$HOME/.bashrc.local"

@@ -97,14 +97,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private object TermColors {
-    val bg = Color(0xFF0C0E13)
-    val surface = Color(0xFF181B23)
-    val chip = Color(0xFF1E222C)
-    val chipActive = Color(0xFF24427A)
-    val accent = Color(0xFF64D9A2)
-    val text = Color(0xFFE4E6EE)
-    val dim = Color(0xFFAAB1C2)
-    val danger = Color(0xFFFF8980)
+    val bg = Color(0xFF141414)
+    val surface = Color(0xFF1E1E1E)
+    val chip = Color(0xFF252526)
+    val chipActive = Color(0xFF3A241C)
+    val accent = Color(0xFF4EC9B0)
+    val text = Color(0xFFE6E6E6)
+    val dim = Color(0xFF9D9D9D)
+    val danger = Color(0xFFF48771)
 }
 
 private val Mono = FontFamily.Monospace
@@ -206,7 +206,7 @@ private fun BootstrapInstallPanel(onDone: () -> Unit) {
 private const val PREFS = "taizen_terminal"
 private const val PREF_TEXT_SIZE = "terminal_text_size"
 private const val PREF_KEYS_VISIBLE = "extra_keys_visible"
-private val TerminalPanelColor = Color(0xFF0C0E13)
+private val TerminalPanelColor = Color(0xFF141414)
 
 private class TermKey(val label: String, val seq: String? = null, val wide: Boolean = true, val toggle: Int = 0)
 

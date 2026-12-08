@@ -152,6 +152,22 @@ object TaizenBootstrap {
         }
     }
 
+    /**
+     * Keeps ~/.bashrc in sync with the bundled one, but only when the existing file is the managed Taizen file
+     * (first line marker). A .bashrc you wrote yourself is never touched; put tweaks in ~/.bashrc.local.
+     */
+    fun refreshShellRc(context: Context) {
+        runCatching {
+            val bundled = context.assets.open("taizen/bashrc").bufferedReader().use { it.readText() }
+            val rc = File(TaizenPrefix.homeDir(context), ".bashrc")
+            rc.parentFile?.mkdirs()
+            val existing = if (rc.isFile) rc.readText() else null
+            if (existing == null || existing.isBlank() || (existing.startsWith("# Taizen terminal") && existing != bundled)) {
+                rc.writeText(bundled)
+            }
+        }
+    }
+
     private fun writeShellRc(context: Context) {
         val rc = File(TaizenPrefix.homeDir(context), ".bashrc")
         if (rc.isFile && rc.length() > 0L) return

@@ -74,6 +74,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Lets the Shizuku manager hand our app its binder. Without this, the app never appears in
+             Shizuku's authorized-apps list and Shizuku.pingBinder() stays false. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
+            tools:ignore="ExportedContentProvider" />
         <receiver
             android:name=".runtime.AndroidAppInstallReceiver"
             android:exported="false" />

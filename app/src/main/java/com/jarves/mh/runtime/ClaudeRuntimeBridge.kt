@@ -1134,6 +1134,7 @@ class ClaudeRuntimeBridge(
         // The first completion/failure post wins; later cleanup must not duplicate it.
         if (foregroundResultPosted) return
         foregroundResultPosted = true
+        RuntimeExecutionService.notifyTaskResultNow(context, completed, projectName, detail)
         runCatching {
             context.startService(
                 android.content.Intent(context, RuntimeExecutionService::class.java)
@@ -1142,10 +1143,10 @@ class ClaudeRuntimeBridge(
                         else RuntimeExecutionService.ACTION_FAILED,
                     )
                     .putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME, projectName)
-                    .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail),
+                    .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail)
+                    .putExtra(RuntimeExecutionService.EXTRA_SKIP_NOTIFY, true),
             )
-        }.onFailure { error ->
-            Log.w("ClaudeBridge", "Could not post task result notification", error)
+        }.onFailure {
             context.stopService(android.content.Intent(context, RuntimeExecutionService::class.java))
         }
     }

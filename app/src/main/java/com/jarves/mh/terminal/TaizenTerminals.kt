@@ -22,6 +22,7 @@ object TaizenTerminals {
             return it
         }
         cwd.mkdirs()
+        TaizenBootstrap.refreshShellRc(context)
         val shell = TaizenPrefix.shellPath(context)
         val session = TerminalSession(
             shell,

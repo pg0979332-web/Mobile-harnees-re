@@ -613,12 +613,14 @@ class AntigravityRuntimeBridge(
     private fun finishForegroundRuntime(completed: Boolean, projectName: String, detail: String) {
         if (foregroundResultPosted) return
         foregroundResultPosted = true
+        RuntimeExecutionService.notifyTaskResultNow(context, completed, projectName, detail)
         runCatching {
             context.startService(
                 android.content.Intent(context, RuntimeExecutionService::class.java)
                     .setAction(if (completed) RuntimeExecutionService.ACTION_COMPLETE else RuntimeExecutionService.ACTION_FAILED)
                     .putExtra(RuntimeExecutionService.EXTRA_PROJECT_NAME, projectName)
-                    .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail),
+                    .putExtra(RuntimeExecutionService.EXTRA_DETAIL, detail)
+                    .putExtra(RuntimeExecutionService.EXTRA_SKIP_NOTIFY, true),
             )
         }.onFailure { context.stopService(android.content.Intent(context, RuntimeExecutionService::class.java)) }
     }

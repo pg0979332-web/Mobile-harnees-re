@@ -23,12 +23,76 @@ import com.jarves.mh.ui.glass.StudioPreset
 import com.jarves.mh.ui.glass.UiPrefs
 
 val PocketOrange = Color(0xFFD97757) // Warm terracotta coral accent
-val PocketBlue = Color(0xFF99B9FF)   // Android IDE BlueWave primary
-val PocketGreen = Color(0xFF64D9A2)  // Terminal / success accent
-val PocketBackground = Color(0xFF141413)
-val PocketSurface = Color(0xFF1E1E1C)
-val PocketSurfaceVariant = Color(0xFF262623)
-val PocketOutline = Color(0xFF353530)
+val PocketBlue = Color(0xFF99B9FF)   // Mobile Harness BlueWave primary
+val PocketGreen = Color(0xFF4EC9B0)  // Terminal / success accent
+val PocketBackground = Color(0xFF181818)
+val PocketSurface = Color(0xFF1E1E1E)
+val PocketSurfaceVariant = Color(0xFF252526)
+val PocketOutline = Color(0xFF333333)
+
+private val TerminalDark = darkColorScheme(
+    primary = Color(0xFFD97757),
+    onPrimary = Color(0xFF1A100C),
+    primaryContainer = Color(0xFF3A241C),
+    onPrimaryContainer = Color(0xFFFFDFD5),
+    secondary = Color(0xFFDCDCAA),
+    onSecondary = Color(0xFF232316),
+    secondaryContainer = Color(0xFF2D2D2D),
+    onSecondaryContainer = Color(0xFFE6E6E6),
+    tertiary = Color(0xFF4EC9B0),
+    onTertiary = Color(0xFF0A2923),
+    tertiaryContainer = Color(0xFF183630),
+    onTertiaryContainer = Color(0xFF9CEFE0),
+    error = Color(0xFFF48771),
+    onError = Color(0xFF4F130B),
+    errorContainer = Color(0xFF6B2219),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF181818),
+    onBackground = Color(0xFFE6E6E6),
+    surface = Color(0xFF181818),
+    onSurface = Color(0xFFE6E6E6),
+    surfaceVariant = Color(0xFF252526),
+    onSurfaceVariant = Color(0xFF9D9D9D),
+    surfaceDim = Color(0xFF121212),
+    surfaceBright = Color(0xFF333333),
+    surfaceContainerLowest = Color(0xFF111111),
+    surfaceContainerLow = Color(0xFF1E1E1E),
+    surfaceContainer = Color(0xFF242424),
+    surfaceContainerHigh = Color(0xFF2B2B2C),
+    surfaceContainerHighest = Color(0xFF333333),
+    outline = Color(0xFF464647),
+    outlineVariant = Color(0xFF2E2E2F),
+)
+
+private val TerminalLight = lightColorScheme(
+    primary = Color(0xFFC96442),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF7DFD5),
+    onPrimaryContainer = Color(0xFF5E2613),
+    secondary = Color(0xFF5A5A5A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEBEBEB),
+    onSecondaryContainer = Color(0xFF1E1E1E),
+    tertiary = Color(0xFF16826E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD2EFE9),
+    onTertiaryContainer = Color(0xFF0A3830),
+    error = Color(0xFFC72E0F),
+    onError = Color(0xFFFFFFFF),
+    background = Color(0xFFFAFAFA),
+    onBackground = Color(0xFF1B1B1B),
+    surface = Color(0xFFFAFAFA),
+    onSurface = Color(0xFF1B1B1B),
+    surfaceVariant = Color(0xFFEEEEEE),
+    onSurfaceVariant = Color(0xFF616161),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F3F3),
+    surfaceContainer = Color(0xFFECECEC),
+    surfaceContainerHigh = Color(0xFFE4E4E4),
+    surfaceContainerHighest = Color(0xFFDADADA),
+    outline = Color(0xFF8A8A8A),
+    outlineVariant = Color(0xFFD4D4D4),
+)
 
 private val ClaudeDark = darkColorScheme(
     primary = Color(0xFFD97757),
@@ -441,6 +505,7 @@ private val TokyoNightLight = lightColorScheme(
 )
 
 fun StudioPreset.swatchColor(): Color = when (this) {
+    StudioPreset.TERMINAL -> Color(0xFF4EC9B0)
     StudioPreset.CLAUDE -> Color(0xFFD97757)
     StudioPreset.BLUE_WAVE -> Color(0xFF99B9FF)
     StudioPreset.VSCODE -> Color(0xFF4FC3F7)
@@ -451,6 +516,7 @@ fun StudioPreset.swatchColor(): Color = when (this) {
 }
 
 fun StudioPreset.triSwatches(): Triple<Color, Color, Color> = when (this) {
+    StudioPreset.TERMINAL -> Triple(Color(0xFFD97757), Color(0xFF4EC9B0), Color(0xFF1E1E1E))
     StudioPreset.CLAUDE -> Triple(Color(0xFFD97757), Color(0xFFF4F1EA), Color(0xFF262623))
     StudioPreset.BLUE_WAVE -> Triple(Color(0xFF99B9FF), Color(0xFFB8C4DC), Color(0xFF64D9A2))
     StudioPreset.VSCODE -> Triple(Color(0xFF4FC3F7), Color(0xFFB0BEC5), Color(0xFF64D9A2))
@@ -461,6 +527,7 @@ fun StudioPreset.triSwatches(): Triple<Color, Color, Color> = when (this) {
 }
 
 private fun studioColorScheme(preset: StudioPreset, isDark: Boolean): ColorScheme = when (preset) {
+    StudioPreset.TERMINAL -> if (isDark) TerminalDark else TerminalLight
     StudioPreset.CLAUDE -> if (isDark) ClaudeDark else ClaudeLight
     StudioPreset.BLUE_WAVE -> if (isDark) BlueWaveDark else BlueWaveLight
     StudioPreset.VSCODE -> if (isDark) VsCodeDark else VsCodeLight

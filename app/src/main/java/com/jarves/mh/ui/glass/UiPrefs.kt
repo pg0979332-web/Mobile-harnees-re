@@ -5,8 +5,9 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Built-in Android IDE color presets. */
+/** Built-in Mobile Harness color presets. */
 enum class StudioPreset(val key: String, val label: String) {
+    TERMINAL("terminal", "Claude Terminal"),
     CLAUDE("claude", "Claude AI"),
     BLUE_WAVE("blue_wave", "Blue Wave"),
     VSCODE("vscode", "VS Code"),
@@ -17,7 +18,7 @@ enum class StudioPreset(val key: String, val label: String) {
 
     companion object {
         fun fromKey(key: String?): StudioPreset =
-            entries.firstOrNull { it.key == key } ?: CLAUDE
+            entries.firstOrNull { it.key == key } ?: TERMINAL
     }
 }
 
@@ -28,7 +29,7 @@ object UiPrefs {
     private val _glassEffects = MutableStateFlow(true)
     private val _glassBlur = MutableStateFlow(true)
     private val _minimalUi = MutableStateFlow(false)
-    private val _studioPreset = MutableStateFlow(StudioPreset.CLAUDE)
+    private val _studioPreset = MutableStateFlow(StudioPreset.TERMINAL)
 
     val reduceAnimation: StateFlow<Boolean> get() = _reduceAnimation
     val glassEffects: StateFlow<Boolean> get() = _glassEffects

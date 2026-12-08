@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -98,6 +99,45 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val ClaudeCoral = Color(0xFFD97757)
+
+/**
+ * Iconic pixelated Claude Code mascot matching the terminal CLI hero in the screenshot.
+ */
+@Composable
+fun ClaudePixelMascot(
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    color: Color = ClaudeCoral,
+    eyeColor: Color = Color(0xFF181818),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        // 11 cols x 8 rows pixel grid
+        val cols = 11f
+        val rows = 8f
+        val pw = this.size.width / cols
+        val ph = this.size.height / rows
+        fun px(c: Int, r: Int, w: Int = 1, h: Int = 1, fill: Color = color) {
+            drawRect(
+                color = fill,
+                topLeft = Offset(c * pw, r * ph),
+                size = Size(w * pw + 0.5f, h * ph + 0.5f),
+            )
+        }
+        // Head / body block
+        px(1, 0, 9, 6)
+        // Side stub arms
+        px(0, 2, 1, 2)
+        px(10, 2, 1, 2)
+        // Dark pixel eyes
+        px(3, 2, 1, 2, eyeColor)
+        px(7, 2, 1, 2, eyeColor)
+        // 4 little pixel legs
+        px(2, 6, 1, 2)
+        px(4, 6, 1, 2)
+        px(6, 6, 1, 2)
+        px(8, 6, 1, 2)
+    }
+}
 
 /**
  * Animated Claude-style starburst emblem (rotates and breathes while active).

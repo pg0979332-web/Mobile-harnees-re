@@ -974,6 +974,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             projectTerminalProcess = null
             projectTerminalProjectId = null
             projectTerminalStopRequested = false
+            if (!com.jarves.mh.MainActivity.isForeground) {
+                RuntimeExecutionService.notifyTaskResultNow(
+                    context = getApplication(),
+                    completed = result.exitCode == 0,
+                    projectName = project.name,
+                    detail = "${command.trim().take(48)} · ${if (result.exitCode == 0) "finished" else "exit ${result.exitCode}"}",
+                )
+            }
             onFinished?.invoke(result.exitCode)
         }
     }
@@ -5809,8 +5817,8 @@ internal fun gitCommitAndPushScript(message: String, ghPath: String): String {
           "${'$'}gh" auth setup-git >/dev/null 2>&1 || true
           login=${'$'}("${'$'}gh" api user --jq .login 2>/dev/null || true)
         fi
-        git config user.name >/dev/null 2>&1 || git config user.name "${'$'}{login:-Android IDE}"
-        git config user.email >/dev/null 2>&1 || git config user.email "${'$'}{login:-android-ide}@users.noreply.github.com"
+        git config user.name >/dev/null 2>&1 || git config user.name "${'$'}{login:-Mobile Harness}"
+        git config user.email >/dev/null 2>&1 || git config user.email "${'$'}{login:-mobile-harness}@users.noreply.github.com"
         git add -A || exit 1
         if git diff --cached --quiet; then
           echo "Nothing new to commit."

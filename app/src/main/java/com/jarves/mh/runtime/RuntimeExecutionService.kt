@@ -64,11 +64,13 @@ class RuntimeExecutionService : Service() {
                 title = AppStrings.get(this, R.string.rt_exec_task_completed),
                 detail = intent?.getStringExtra(EXTRA_DETAIL) ?: AppStrings.get(this, R.string.rt_exec_finished_in, projectName),
                 failed = false,
+                skipNotify = intent?.getBooleanExtra(EXTRA_SKIP_NOTIFY, false) == true,
             )
             ACTION_FAILED -> finishTask(
                 title = AppStrings.get(this, R.string.rt_exec_task_attention),
                 detail = intent?.getStringExtra(EXTRA_DETAIL) ?: AppStrings.get(this, R.string.rt_exec_could_not_finish),
                 failed = true,
+                skipNotify = intent?.getBooleanExtra(EXTRA_SKIP_NOTIFY, false) == true,
             )
             ACTION_CANCELLED -> {
                 taskRunning = false
@@ -113,32 +115,17 @@ class RuntimeExecutionService : Service() {
         return builder.build()
     }
 
-    private fun finishTask(title: String, detail: String, failed: Boolean) {
+    private fun finishTask(title: String, detail: String, failed: Boolean, skipNotify: Boolean = false) {
         taskRunning = false
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        val notification = NotificationCompat.Builder(this, RESULT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(detail)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
-            .setContentIntent(openAppIntent())
-            .setAutoCancel(true)
-            .setCategory(if (failed) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(RESULT_NOTIFICATION_ID, notification)
+        if (!skipNotify) {
+            postResultNotification(this, title, detail, failed)
+        }
         stopSelf()
     }
 
-    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
-        this,
-        1,
-        Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        },
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun openAppIntent(): PendingIntent = createOpenAppIntent(this)
 
     private fun acquireWakeLock() {
         acquireWifiLock()
@@ -192,12 +179,63 @@ class RuntimeExecutionService : Service() {
         const val EXTRA_DETAIL = "detail"
         const val EXTRA_TITLE = "title"
         const val EXTRA_CAN_STOP = "can_stop"
+        const val EXTRA_SKIP_NOTIFY = "skip_notify"
 
         private const val RUNNING_CHANNEL_ID = "runtime"
-        private const val RESULT_CHANNEL_ID = "task-results"
+        private const val RESULT_CHANNEL_ID = "task-results-v2"
         private const val RUNNING_NOTIFICATION_ID = 41
         private const val RESULT_NOTIFICATION_ID = 42
         private const val MAX_WAKE_LOCK_MS = 90 * 60 * 1_000L
+
+        private fun createOpenAppIntent(context: android.content.Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        /** Immediately posts a heads-up task completion notification without waiting on service start queues. */
+        fun notifyTaskResultNow(
+            context: android.content.Context,
+            completed: Boolean,
+            projectName: String,
+            detail: String,
+        ) {
+            val title = if (completed) {
+                AppStrings.get(context, R.string.rt_exec_task_completed)
+            } else {
+                AppStrings.get(context, R.string.rt_exec_task_attention)
+            }
+            val body = detail.ifBlank {
+                if (completed) AppStrings.get(context, R.string.rt_exec_finished_in, projectName)
+                else AppStrings.get(context, R.string.rt_exec_could_not_finish)
+            }
+            runCatching { postResultNotification(context, title, body, !completed) }
+        }
+
+        private fun postResultNotification(
+            context: android.content.Context,
+            title: String,
+            detail: String,
+            failed: Boolean,
+        ) {
+            ensureNotificationChannels(context)
+            val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(detail)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+                .setContentIntent(createOpenAppIntent(context))
+                .setAutoCancel(true)
+                .setCategory(if (failed) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .build()
+            context.getSystemService(NotificationManager::class.java).notify(RESULT_NOTIFICATION_ID, notification)
+        }
 
         fun ensureNotificationChannels(context: android.content.Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -214,9 +252,13 @@ class RuntimeExecutionService : Service() {
                 NotificationChannel(
                     RESULT_CHANNEL_ID,
                     AppStrings.get(context, R.string.rt_exec_channel_results),
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     description = AppStrings.get(context, R.string.rt_exec_channel_results_description)
+                    enableVibration(true)
+                    enableLights(true)
+                    setShowBadge(true)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 },
             )
         }
